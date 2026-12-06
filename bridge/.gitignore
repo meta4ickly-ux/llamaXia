@@ -1,0 +1,5 @@
+# llamaXia bridge — local-only ignores (no git repo here yet; this
+# file exists so the day one appears, devnet-only throwaway keys
+# are never committed).
+# Test 3 harness state: devnet payer keypair + in-flight records.
+.tmp/

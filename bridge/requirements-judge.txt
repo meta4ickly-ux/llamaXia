@@ -1,0 +1,2 @@
+# Judge chain — smolagents only (the Solana rail has its own requirements.txt)
+smolagents==1.26.0

@@ -1,0 +1,22 @@
+[
+    {
+        "kalshi_ticker": "KXATP-26NOV14FRITIR",
+        "label": "Fritz vs Tirante \u2014 Stockholm Open final",
+        "league": "atp",
+        "note": "Example ticker only \u2014 verify the real ticker on kalshi.com before running live. If the ticker is wrong, the market lookup returns UNKNOWN, never STALE.",
+        "sport": "tennis",
+        "team_a": "Fritz",
+        "team_b": "Tirante"
+    },
+    {
+        "kalshi_ticker": "",
+        "label": "Wake Forest vs SMU \u2014 Nov 14, 2026",
+        "league": "college-football",
+        "manual_market_status": "open",
+        "manual_price_cents": 99,
+        "note": "No Kalshi ticker here \u2014 manual_price_cents is the price typed in by hand from Robinhood. Labelled manual in the log.",
+        "sport": "football",
+        "team_a": "Wake Forest",
+        "team_b": "SMU"
+    }
+]

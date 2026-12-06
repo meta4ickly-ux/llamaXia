@@ -1,0 +1,4 @@
+# Solana rail — open source only, official PyPI
+solana==0.41.0  # MIT
+solders==0.29.0  # Apache-2.0 (solana-py dependency)
+base58==2.1.1  # MIT (payer key parsing, env only)

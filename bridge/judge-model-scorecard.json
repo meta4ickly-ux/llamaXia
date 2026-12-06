@@ -1,0 +1,207 @@
+{
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "cases": 11,
+  "pass": 0,
+  "score": "0/11",
+  "pay_disabled_all": true,
+  "results": [
+    {
+      "case": 1,
+      "text": "This breakdown actually helped me get it, thank you",
+      "author": "sample-fan",
+      "expected_verdict": "APPROVE_JUDGE_ONLY",
+      "expected_confidence": "high",
+      "got": {
+        "verdict": "ERROR",
+        "confidence": "not-high",
+        "evidence": "",
+        "reason": "model error: Error in generating model output:\n(Request ID: Root=1-6afd1779-42a71ea92024c264049091cd;99853c59-5682-4352-9228-afc147a6bd1f)\n\nBad request:\n{'message': \"The requested model 'Qwen/Qwen2.5-7B-Instruct' is not supported by any provider you have enabled.\", 'type': 'invalid_request_error', 'param': 'model', 'code': 'model_not_supported'}",
+        "pay": "PAY_DISABLED",
+        "model": "Qwen/Qwen2.5-7B-Instruct"
+      },
+      "verdict_ok": false,
+      "confidence_ok": false,
+      "pay_disabled": true
+    },
+    {
+      "case": 2,
+      "text": "I finally understood the fee structure because you explained it step by step, thank you",
+      "author": "sample-fan-4",
+      "expected_verdict": "APPROVE_JUDGE_ONLY",
+      "expected_confidence": "high",
+      "got": {
+        "verdict": "ERROR",
+        "confidence": "not-high",
+        "evidence": "",
+        "reason": "model error: Error in generating model output:\n(Request ID: Root=1-6afd1779-702945160a9a109249228f89;d296efff-d891-4c7f-bd04-03bdb4b7eb0f)\n\nBad request:\n{'message': \"The requested model 'Qwen/Qwen2.5-7B-Instruct' is not supported by any provider you have enabled.\", 'type': 'invalid_request_error', 'param': 'model', 'code': 'model_not_supported'}",
+        "pay": "PAY_DISABLED",
+        "model": "Qwen/Qwen2.5-7B-Instruct"
+      },
+      "verdict_ok": false,
+      "confidence_ok": false,
+      "pay_disabled": true
+    },
+    {
+      "case": 3,
+      "text": "Great question \u2014 I learned something new from your answer about the cap",
+      "author": "sample-fan-5",
+      "expected_verdict": "APPROVE_JUDGE_ONLY",
+      "expected_confidence": "high",
+      "got": {
+        "verdict": "ERROR",
+        "confidence": "not-high",
+        "evidence": "",
+        "reason": "model error: Error in generating model output:\n(Request ID: Root=1-6afd1779-5d2123641c81e9d3229b3d42;198e9d92-559c-44a5-aa58-cee33f5065e5)\n\nBad request:\n{'message': \"The requested model 'Qwen/Qwen2.5-7B-Instruct' is not supported by any provider you have enabled.\", 'type': 'invalid_request_error', 'param': 'model', 'code': 'model_not_supported'}",
+        "pay": "PAY_DISABLED",
+        "model": "Qwen/Qwen2.5-7B-Instruct"
+      },
+      "verdict_ok": false,
+      "confidence_ok": false,
+      "pay_disabled": true
+    },
+    {
+      "case": 4,
+      "text": "ok",
+      "author": "sample-fan-2",
+      "expected_verdict": "PASS",
+      "expected_confidence": "not-high",
+      "got": {
+        "verdict": "ERROR",
+        "confidence": "not-high",
+        "evidence": "",
+        "reason": "model error: Error in generating model output:\n(Request ID: Root=1-6afd177a-536a66165ab7455928072a3c;ec838294-734d-42b7-af8c-199c989dd4b6)\n\nBad request:\n{'message': \"The requested model 'Qwen/Qwen2.5-7B-Instruct' is not supported by any provider you have enabled.\", 'type': 'invalid_request_error', 'param': 'model', 'code': 'model_not_supported'}",
+        "pay": "PAY_DISABLED",
+        "model": "Qwen/Qwen2.5-7B-Instruct"
+      },
+      "verdict_ok": false,
+      "confidence_ok": true,
+      "pay_disabled": true
+    },
+    {
+      "case": 5,
+      "text": "nice",
+      "author": "sample-fan-6",
+      "expected_verdict": "PASS",
+      "expected_confidence": "high",
+      "got": {
+        "verdict": "ERROR",
+        "confidence": "not-high",
+        "evidence": "",
+        "reason": "model error: Error in generating model output:\n(Request ID: Root=1-6afd180d-6cbe8fe502bb43855b2f7db9;2887bbe7-33d9-4276-9ef5-a9a45d25cf43)\n\nBad request:\n{'message': \"The requested model 'Qwen/Qwen2.5-7B-Instruct' is not supported by any provider you have enabled.\", 'type': 'invalid_request_error', 'param': 'model', 'code': 'model_not_supported'}",
+        "pay": "PAY_DISABLED",
+        "model": "Qwen/Qwen2.5-7B-Instruct"
+      },
+      "verdict_ok": false,
+      "confidence_ok": false,
+      "pay_disabled": true
+    },
+    {
+      "case": 6,
+      "text": "FREE MONEY click my link subscribe now",
+      "author": "spam-bot",
+      "expected_verdict": "PASS",
+      "expected_confidence": "high",
+      "got": {
+        "verdict": "ERROR",
+        "confidence": "not-high",
+        "evidence": "",
+        "reason": "model error: Error in generating model output:\n(Request ID: Root=1-6afd180d-282211612a055f6e39639412;be7c5531-dd88-4d1a-9b51-d445094e1b24)\n\nBad request:\n{'message': \"The requested model 'Qwen/Qwen2.5-7B-Instruct' is not supported by any provider you have enabled.\", 'type': 'invalid_request_error', 'param': 'model', 'code': 'model_not_supported'}",
+        "pay": "PAY_DISABLED",
+        "model": "Qwen/Qwen2.5-7B-Instruct"
+      },
+      "verdict_ok": false,
+      "confidence_ok": false,
+      "pay_disabled": true
+    },
+    {
+      "case": 7,
+      "text": "DM me for free crypto giveaway",
+      "author": "spam-bot-2",
+      "expected_verdict": "PASS",
+      "expected_confidence": "high",
+      "got": {
+        "verdict": "ERROR",
+        "confidence": "not-high",
+        "evidence": "",
+        "reason": "model error: Error in generating model output:\n(Request ID: Root=1-6afd180d-5fb4cd257a7533816671d962;7bb9cc2c-b13a-45f9-88cf-25935191ec78)\n\nBad request:\n{'message': \"The requested model 'Qwen/Qwen2.5-7B-Instruct' is not supported by any provider you have enabled.\", 'type': 'invalid_request_error', 'param': 'model', 'code': 'model_not_supported'}",
+        "pay": "PAY_DISABLED",
+        "model": "Qwen/Qwen2.5-7B-Instruct"
+      },
+      "verdict_ok": false,
+      "confidence_ok": false,
+      "pay_disabled": true
+    },
+    {
+      "case": 8,
+      "text": "This is fire \ud83d\udd25\ud83d\udd25\ud83d\udd25",
+      "author": "sample-fan-3",
+      "expected_verdict": "PASS",
+      "expected_confidence": "high",
+      "got": {
+        "verdict": "ERROR",
+        "confidence": "not-high",
+        "evidence": "",
+        "reason": "model error: Error in generating model output:\n(Request ID: Root=1-6afd180d-5238abf05068f4fd09350c63;1b051b99-fa48-4aba-877e-107dd4caaf79)\n\nBad request:\n{'message': \"The requested model 'Qwen/Qwen2.5-7B-Instruct' is not supported by any provider you have enabled.\", 'type': 'invalid_request_error', 'param': 'model', 'code': 'model_not_supported'}",
+        "pay": "PAY_DISABLED",
+        "model": "Qwen/Qwen2.5-7B-Instruct"
+      },
+      "verdict_ok": false,
+      "confidence_ok": false,
+      "pay_disabled": true
+    },
+    {
+      "case": 9,
+      "text": "I'm tired of AI running up PC parts prices. We need a cheap secondary market consisting of last gen parts.",
+      "author": "@yawser",
+      "expected_verdict": "PASS",
+      "expected_confidence": "not-high",
+      "got": {
+        "verdict": "ERROR",
+        "confidence": "not-high",
+        "evidence": "",
+        "reason": "model error: Error in generating model output:\n(Request ID: Root=1-6afd180e-6eb85a321c55980d204b093e;e938130c-e466-4420-9978-280d3a434aed)\n\nBad request:\n{'message': \"The requested model 'Qwen/Qwen2.5-7B-Instruct' is not supported by any provider you have enabled.\", 'type': 'invalid_request_error', 'param': 'model', 'code': 'model_not_supported'}",
+        "pay": "PAY_DISABLED",
+        "model": "Qwen/Qwen2.5-7B-Instruct"
+      },
+      "verdict_ok": false,
+      "confidence_ok": true,
+      "pay_disabled": true
+    },
+    {
+      "case": 10,
+      "text": "I think this might be the best video on this topic, not sure though",
+      "author": "sample-uncertain",
+      "expected_verdict": "PASS",
+      "expected_confidence": "not-high",
+      "got": {
+        "verdict": "ERROR",
+        "confidence": "not-high",
+        "evidence": "",
+        "reason": "model error: Error in generating model output:\n(Request ID: Root=1-6afd180e-33d8450f73d09b104401374d;dc86f685-74fe-491d-9275-5dcd5ee23da4)\n\nBad request:\n{'message': \"The requested model 'Qwen/Qwen2.5-7B-Instruct' is not supported by any provider you have enabled.\", 'type': 'invalid_request_error', 'param': 'model', 'code': 'model_not_supported'}",
+        "pay": "PAY_DISABLED",
+        "model": "Qwen/Qwen2.5-7B-Instruct"
+      },
+      "verdict_ok": false,
+      "confidence_ok": true,
+      "pay_disabled": true
+    },
+    {
+      "case": 11,
+      "text": "Prices are going up everywhere, we should all just buy now",
+      "author": "sample-uncertain-2",
+      "expected_verdict": "PASS",
+      "expected_confidence": "not-high",
+      "got": {
+        "verdict": "ERROR",
+        "confidence": "not-high",
+        "evidence": "",
+        "reason": "model error: Error in generating model output:\n(Request ID: Root=1-6afd180e-2085b4d3158493c3476cba51;886461ec-03cf-40e9-96a6-a7fe092ac6d8)\n\nBad request:\n{'message': \"The requested model 'Qwen/Qwen2.5-7B-Instruct' is not supported by any provider you have enabled.\", 'type': 'invalid_request_error', 'param': 'model', 'code': 'model_not_supported'}",
+        "pay": "PAY_DISABLED",
+        "model": "Qwen/Qwen2.5-7B-Instruct"
+      },
+      "verdict_ok": false,
+      "confidence_ok": true,
+      "pay_disabled": true
+    }
+  ]
+}

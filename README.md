@@ -10,9 +10,18 @@ Three layers, one machine:
 2. **Visual workflow automation** — n8n-powered workflows with pre-built integration nodes for basic LLM chains. The plumbing that turns agent decisions into real actions.
 3. **Structured multi-agent operations** — CrewAI-style agent teams running on a linear operational blueprint. A coordinated crew that picks up tasks and gets work done — then kicks back in the Minecraft break room when off the clock.
 
-## Status
+## Status — verified Nov 28, 2026
 
-Early development. Architecture being prototyped.
+- **Judge:** rule-based Judge is the decider — 11/11 on the labelled chain test. Qwen 2.5 3B (local, Razr) is second opinion only. Spec: `bridge/judge-spec-v1.3.md`.
+- **Rewards ledger:** SQLite, 67/67 checks. Cap reserved at evaluation, 45-day expiry, claim threshold 0.005 SOL.
+- **Tests:** pay-guard 57/57, dedup 42/42, devnet settlement PASSED — 500 APPROVEs × 10,000 lamports settled on devnet, batch CONFIRMED, 500 rows PAID.
+- **Pay is disabled, mainnet is off.** $0 real money moved. Nothing moves without the founder's written go.
+- **Open decision:** [Issue #1](https://github.com/meta4ickly-ux/llamaXia/issues/1) — step 2 proposal: watch targets and tipping rules (draft, founder's call on each line).
+
+## Code
+
+- `bridge/` — the YouTube → Solana bridge: Watch, Judge, rewards ledger, Solana rail (devnet), tests, Noxcript log language. See `bridge/README.md`.
+- [Crocbot X](https://github.com/meta4ickly-ux/crocbot-X) — the self-hosted bot shell for the Judge (separate repo).
 
 ## The playlist
 

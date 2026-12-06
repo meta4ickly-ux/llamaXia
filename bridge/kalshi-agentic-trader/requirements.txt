@@ -1,0 +1,8 @@
+# Kalshi agentic cash-out trader
+# This scaffold uses raw signed requests (kalshi_client.py) and does NOT
+# depend on the official SDK. The SDK is optional: PyPI's `kalshi-python`
+# was at 2.1.4 on Nov 14, 2026 (docs' "3.31.0" is the SDK's internal
+# versioning); install it separately if you want it, e.g.:
+#   pip install kalshi-python   # or kalshi_python_sync / kalshi_python_async
+requests==2.32.3
+cryptography==44.0.0

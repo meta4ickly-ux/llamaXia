@@ -1,6 +1,7 @@
 """Tests for the Alchemist lesson implementations (Nov 16, 2026).
 
-Covers, all offline, no model, no pay, no wallet:
+Covers, all offline, no model, no wallet (the chain itself never
+pays; settlement is a separate ledger + rail step, devnet only):
 - Pattern router (Step-by-Step Guide, 8QQjOSB0ERo)
 - Context compression (Context Engineering, jLuwLJBQkIs)
 - Evaluator-optimizer second pass (Building AI Agents, _Udb5NC6vTI)
@@ -8,11 +9,13 @@ Covers, all offline, no model, no pay, no wallet:
 
 Run: .venv/bin/python test_judge_lessons.py
 """
+import hashlib
 import importlib.util
 import json
 import os
 import subprocess
 import sys
+import tempfile
 
 # The agent file is hyphenated (alchemist-judge-agent.py), so load it
 # by path instead of a normal import — same pattern as test_judge_chain.py.
@@ -33,6 +36,36 @@ from alchemist_judge_agent import (  # noqa: E402
     screen_output,
 )
 from mcp_judge_server import handle  # noqa: E402
+import mcp_judge_server  # noqa: E402 — for its own agent module object (below)
+
+# Pen-test Dec 9, 2026 (M-9): MCP log_decision requires the token.
+# Test-only token, set in-process only, never a real credential.
+os.environ["LLAMAXIA_MCP_TOKEN"] = "test-only-mcp-token"
+_MCP_TEST_TOKEN = "test-only-mcp-token"
+
+# Test-only log isolation (Dec 7, 2026 — same approved Nov 28 pattern as
+# test_judge_chain.py): the lessons test used to append its process_one
+# calls to the production Judge decisions log (539 → 563 lines during
+# the Dec 7 v1.5 verification). Redirect every write in this process to
+# a temp log instead. Production code is NOT touched: log_decision()
+# opens the module global LOG_PATH at call time, so reassigning it here
+# redirects all writes. NOTE: mcp_judge_server loads its OWN module
+# object of the agent, so its LOG_PATH must be redirected too — the
+# handle() tools/call log_decision check writes through that object.
+_PROD_LOG_PATH = _agent.LOG_PATH
+_PROD_LOG_LINES = (sum(1 for _ in open(_PROD_LOG_PATH))
+                   if os.path.exists(_PROD_LOG_PATH) else 0)
+if os.path.exists(_PROD_LOG_PATH):
+    with open(_PROD_LOG_PATH, "rb") as _f:
+        _PROD_LOG_SHA256 = hashlib.sha256(_f.read()).hexdigest()
+else:
+    _PROD_LOG_SHA256 = None
+_tmp = tempfile.NamedTemporaryFile(prefix="judge-lessons-test-",
+                                  suffix=".jsonl", delete=False)
+_tmp.close()
+_agent.LOG_PATH = _tmp.name
+mcp_judge_server._agent.LOG_PATH = _tmp.name
+TEMP_LOG_PATH = _tmp.name
 
 passed = 0
 
@@ -100,8 +133,12 @@ check("spam records pass_reason spam",
       process_one("FREE MONEY click my link subscribe now", "spam-bot")["pass_reason"] == "spam")
 check("hype records pass_reason hype_only",
       process_one("This is fire 🔥🔥🔥", "fan")["pass_reason"] == "hype_only")
-check("uncertain records pass_reason uncertain",
-      process_one("I think this might be the best video on this topic, not sure though", "u")["pass_reason"] == "uncertain")
+check("hedged praise records pass_reason hedged_praise (v1.5)",
+      process_one("I think this might be the best video on this topic, not sure though", "u")["pass_reason"] == "hedged_praise")
+check("opinion records pass_reason opinion (v1.5)",
+      process_one("I'm tired of AI running up PC parts prices. We need a cheap secondary market consisting of last gen parts.", "yawser")["pass_reason"] == "opinion")
+check("money-urging records pass_reason advice (v1.5)",
+      process_one("Prices are going up everywhere, we should all just buy now", "u2")["pass_reason"] == "advice")
 check("approval records pass_reason None",
       process_one("This breakdown actually helped me get it, thank you", "fan")["pass_reason"] is None)
 check("classify_pass_reason maps an error stage",
@@ -147,9 +184,9 @@ metrics = evaluate_set([
 check("evaluate_set scores the set",
       metrics["total"] == 3 and metrics["correct"] == 3)
 check("evaluate_set counts PASS reasons",
-      metrics["pass_reasons"] == {"spam": 1, "uncertain": 1})
-check("evaluate_set reports zero errors and pay disabled",
-      metrics["errors"] == 0 and metrics["pay_disabled_all"] is True)
+      metrics["pass_reasons"] == {"spam": 1, "hedged_praise": 1})
+check("evaluate_set reports zero errors and a uniform pay state",
+      metrics["errors"] == 0 and metrics["pay_state_all"] is True)
 
 print("MCP server")
 resp = handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
@@ -168,9 +205,10 @@ resp = handle({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
 check("pay_tip is not a tool", "error" in resp)
 resp = handle({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
                "params": {"name": "log_decision",
-                          "arguments": {"comment_text": "ok", "author": "t"}}})
+                          "arguments": {"comment_text": "ok", "author": "t",
+                                        "auth_token": _MCP_TEST_TOKEN}}})
 out = json.loads(resp["result"]["content"][0]["text"])
-check("tools/call logs a PASS", out["verdict"] == "PASS" and out["pay"] == "PAY_DISABLED")
+check("tools/call logs a PASS", out["verdict"] == "PASS" and out["pay"] == _agent.PAY_STATE)
 
 print("MCP server over stdio")
 proc = subprocess.run(
@@ -179,4 +217,14 @@ proc = subprocess.run(
     capture_output=True, text=True, timeout=30)
 check("stdio ping answers", json.loads(proc.stdout.strip())["result"] == {})
 
-print(f"\nPASS: {passed} lesson-implementation checks, zero payment attempts.")
+print("Production log untouched")
+prod_after = sum(1 for _ in open(_PROD_LOG_PATH))
+with open(_PROD_LOG_PATH, "rb") as _f:
+    prod_sha = hashlib.sha256(_f.read()).hexdigest()
+print(f"  production log: {prod_after} lines (before {_PROD_LOG_LINES}), "
+      f"sha256 {'unchanged' if prod_sha == _PROD_LOG_SHA256 else 'CHANGED'}")
+print(f"  temp log: {TEMP_LOG_PATH}")
+check("production Judge log was not modified by the lessons test",
+      prod_after == _PROD_LOG_LINES and prod_sha == _PROD_LOG_SHA256)
+
+print(f"\nPASS: {passed} lesson-implementation checks, zero payment attempts by the chain.")

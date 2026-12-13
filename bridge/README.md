@@ -1,19 +1,19 @@
 # llamaXia bridge — YouTube comments → blockchain
 
-Phase 1 scaffold, started 2026-11-03. Read-only. **Pay is disabled.**
+Phase 1 scaffold, started 2026-11-03. Read-only. **Pay: enabled on devnet only (founder written go, Dec 6, 2026); mainnet off.** (Before Dec 6, 2026, pay was disabled.)
 
 ## Status — verified Nov 28, 2026
 
 - **Judge:** rule-based Judge is the decider — **11/11** on the labelled chain test. Qwen 2.5 3B (local, Razr) is second opinion only; its confidence evaluator calibrates 11/11. Spec: `judge-spec-v1.3.md`.
 - **Rewards ledger:** SQLite, founder's schema verbatim, **67/67** checks. Cap reserved at evaluation, 45-day expiry, claim threshold 0.005 SOL. `rewards_ledger.py`.
 - **Pay-guard (Test 1): 57/57.** Dedup (Test 2): **42/42.** Devnet settlement (Test 3): **PASSED** — 500 APPROVEs × 10,000 lamports = 5,000,000 lamports settled on devnet, signature `4PthhMccMGU6K3VCsajaLnN9EeGJoH9ZcuZ75gnahu8zVKK7UMBKabQp9MoJvCVhwVxLfPZrLaqhynpw3REKk2kn` ([explorer](https://explorer.solana.com/tx/4PthhMccMGU6K3VCsajaLnN9EeGJoH9ZcuZ75gnahu8zVKK7UMBKabQp9MoJvCVhwVxLfPZrLaqhynpw3REKk2kn?cluster=devnet)), batch `dff2776a-ed5f-4c56-bd1c-a995407bdf17` CONFIRMED, 500 rows flipped to PAID. $0 real money — devnet test SOL only.
-- **Claim portal:** design only (`claim-portal-design-nov28.md`), not built. **Pay stays disabled, mainnet off.** Nothing moves without the founder's written go.
+- **Claim portal:** design only (`claim-portal-design-nov28.md`), not built. **Pay enabled on devnet only (founder go, Dec 6, 2026); mainnet off.** Nothing moves on mainnet without the founder's written go + funded treasury.
 
 ## What it does today
 
 - `Watch`: polls YouTube Data API comment threads for video IDs in `targets.json`
-- `Judge`: the rule-based Judge decides (11/11 on the labelled set); Qwen is second opinion only. Uncertain = PASS with human review. No approval, no pay, until the Judge approves — and Pay is disabled anyway.
-- `Log`: every decision (including `PAY_DISABLED`) goes to `decisions.jsonl`, with a state file of seen comment IDs so nothing is double-processed
+- `Judge`: the rule-based Judge decides (11/11 on the labelled set); Qwen is second opinion only. Uncertain = PASS with human review. No approval, no pay, until the Judge approves — and settlement runs through the ledger + rail, devnet only.
+- `Log`: every decision (pay-guard state in the `pay` field) goes to `decisions.jsonl`, with a state file of seen comment IDs so nothing is double-processed
 - `Rest`: it logs and stops. No pings, no alerts, per Codex Entry 001 (Quiet)
 
 ## What it does NOT do
@@ -59,10 +59,11 @@ value is `null` (unrated). Do not invent a rating.
    plain `watch crew market likely` → encoded (demo key only)
    `a전스y닥춤fp함n하pf멈바춤53l위` (round-trip verified;
    demo key `noxcript-demo-2026`, never the live key).
-4. **Pay** — `PAY_DISABLED`. If the founder ever enables it:
-   Phase 1 = **0.00001 SOL** per interaction, daily cap 1 SOL,
-   wallet floor 0.1 SOL — only after judge approval, cap check,
-   and founder go in writing. No wallet touched, no tx sent.
+4. **Pay** — `PAY_ENABLED_DEVNET` (since Dec 6, 2026, founder go; was
+   `PAY_DISABLED` before). Phase 1 = **0.00001 SOL** per interaction,
+   daily cap 1 SOL, wallet floor 0.1 SOL — only after judge approval,
+   cap check, and founder go in writing. The Judge itself touches no
+   wallet and sends no tx; settlement runs through the ledger + rail.
 
 Fixture: `sample_comments_yawser.json` (also in `bridge.py`
 `SAMPLE_COMMENTS` as `example-yawser-2026-11-06`). Run it with

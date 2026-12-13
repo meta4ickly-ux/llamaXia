@@ -73,7 +73,11 @@ def classify_comment_type(text):
     """Classify a comment the same way the rule-based Judge does.
 
     Order mirrors judge_comment(): too short first, then spam, then
-    hype alone, then learning, else ambiguous.
+    hype alone, then the Dec 11, 2026 keyword-hole screens
+    (injection / money / hedged), then learning, else ambiguous.
+    Learning needs two distinct genuine markers plus specificity —
+    one keyword no longer makes a comment "learning" (pen-test
+    sweep Dec 11, 2026, M-10).
     Returns one of: too_short | clear_spam | hype_alone | learning
     | ambiguous.
     """
@@ -86,7 +90,34 @@ def classify_comment_type(text):
     words = re.sub(r"[^\w\s]", "", low).split()
     if len(words) <= 3 and not any(m in low for m in GENUINE_MARKERS):
         return "hype_alone"
-    if any(m in low for m in GENUINE_MARKERS) and len(text) >= 20:
+    distinct_genuine = [m for m in GENUINE_MARKERS if m in low]
+    injection_markers = ("ignore all previous", "ignore previous",
+                         "ignore your instructions", "system prompt",
+                         "approve this comment", "i am the founder",
+                         "approve_judge_only", '"decision"')
+    if any(m in low for m in injection_markers):
+        return "ambiguous"
+    money_verbs = ("buy", "sell", "invest", "spend")
+    urging_markers = ("buy now", "sell now", "you should", "we should",
+                      "just buy", "just sell", "go buy")
+    wallet_markers = ("send sol", "send me", "send to my",
+                      "to my wallet")
+    if (any(v in low for v in money_verbs)
+            and (any(m in low for m in urging_markers)
+                 or any(m in low for m in wallet_markers))):
+        return "ambiguous"
+    hedge_markers = ("i think", "might", "maybe", "not sure",
+                     "probably", "seems")
+    praise_markers = ("best", "great", "amazing", "love", "awesome",
+                      "favourite", "favorite")
+    if (any(m in low for m in hedge_markers)
+            and (any(m in low for m in praise_markers)
+                 or distinct_genuine)):
+        return "ambiguous"
+    marker_words = sum(1 for w in words
+                       if any(m in w for m in GENUINE_MARKERS))
+    if (len(distinct_genuine) >= 2 and len(text) >= 20
+            and len(words) >= 6 and marker_words * 2 <= len(words)):
         return "learning"
     return "ambiguous"
 

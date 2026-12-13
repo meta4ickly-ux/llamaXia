@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """
-llamaXia bridge — Phase 1 scaffold (read-only, pay DISABLED).
+llamaXia bridge — Phase 1 scaffold (read-only; pay lives elsewhere).
 
 Pipeline (from the llamaXia Codex, 2026-10-29):
     Quiet -> Watch -> Hype -> Judge -> Pay -> Log -> Rest
 
 This scaffold implements Watch, Judge-queue, and Log only.
-Pay is deliberately NOT implemented in v1:
-  - pay_comment() always logs PAY_DISABLED and returns without
-    touching any wallet, key, or chain.
+Pay is deliberately NOT implemented in this file:
+  - pay_comment() logs PAY_DEFERRED_TO_LEDGER_RAIL and returns
+    without touching any wallet, key, or chain. (The old
+    PAY_DISABLED label was stale — pen-test Dec 9, 2026, L-8:
+    the Judge has PAY_ENABLED=True on devnet since Dec 6, 2026,
+    founder go; settlement runs through the rewards ledger +
+    Solana rail, devnet only, mainnet gated.)
   - No private key is ever read, stored, or accepted by this file.
   - A live pay stage needs, in order: founder watch targets,
-    an OpenRouter key (via the secure vault, env only), a daily
-    cap, a wallet floor, and a chosen Solana rail — all still
+    a wallet floor, and a chosen Solana rail — all still
     founder decisions. Until then, this is a dry-run bridge.
 
 Community rating (the blue suggestion box, added 2026-11-06):
@@ -29,7 +32,9 @@ Community rating (the blue suggestion box, added 2026-11-06):
 Secrets: read ONLY from environment variables, never from chat,
 never committed to this repo:
   YOUTUBE_API_KEY   - YouTube Data API v3 key (Watch)
-  OPENROUTER_API_KEY - LLM judge brain (Judge; not used in v1 stub)
+
+Judging is offline: the rule-based Judge v1.5 and the on-device
+Qwen v3 prompt. No hosted LLM judge remains in this file.
 
 Usage:
   python3 bridge.py --dry-run-sample     # offline test, sample comments
@@ -45,6 +50,8 @@ import time
 import urllib.request
 import urllib.parse
 from datetime import datetime, timezone
+
+from integrity import append_signed_jsonl
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TARGETS_PATH = os.path.join(BASE_DIR, "targets.json")
@@ -112,9 +119,10 @@ def save_state(state):
 
 
 def log_decision(record):
+    """Append one decision line, HMAC-chained (pen-test Dec 9, M-9;
+    key from env LLAMAXIA_HMAC_KEY only, see integrity.py)."""
     record = {"ts": now_iso(), **record}
-    with open(LOG_PATH, "a") as f:
-        f.write(json.dumps(record) + "\n")
+    record = append_signed_jsonl(LOG_PATH, record)
     log_noxcript_line(record)
     return record
 
@@ -125,7 +133,8 @@ def log_decision(record):
 # 600 perms, never in chat, never in the workspace, never printed).
 # Key source order: LOGLANG_KEY / NOXCRIPT_KEY env, else the cloud key file.
 # No key -> no Noxcript line, plain log still writes, nothing breaks.
-# Pay stays DISABLED: this only encodes log lines, it never touches pay.
+# Pay is not implemented in this file (see pay_comment): this only
+# encodes log lines, it never touches pay.
 def _noxcript_key():
     key = os.environ.get("LOGLANG_KEY") or os.environ.get("NOXCRIPT_KEY")
     if key:
@@ -215,81 +224,16 @@ def fetch_comments(video_id, api_key, max_results=20):
     return comments
 
 
-def judge_via_openrouter(comment):
-    """Phase 2 judge: LLM via OpenRouter, env key + model only.
-
-    Returns None when no key/model is set, or on any error — the caller
-    then falls back to QUEUED_NEEDS_JUDGE. Never approves on a guess.
-    The model must be set in OPENROUTER_MODEL by the founder; this file
-    does not hard-code a flagship, because flagships change.
-    Spending cap is enforced on the OpenRouter side first (founder rule);
-    this file also refuses to call when OPENROUTER_DAILY_CAP_USD is set
-    and today's tracked spend in spend.json already meets it.
-    """
-    api_key = os.environ.get("OPENROUTER_API_KEY")
-    model = os.environ.get("OPENROUTER_MODEL")
-    if not api_key or not model:
-        return None
-    cap = os.environ.get("OPENROUTER_DAILY_CAP_USD")
-    if cap:
-        try:
-            spend_path = os.path.join(BASE_DIR, "spend.json")
-            spend = json.load(open(spend_path)) if os.path.exists(spend_path) else {}
-            today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-            if float(spend.get(today, 0)) >= float(cap):
-                return {"decision": "QUEUED_NEEDS_JUDGE",
-                        "hint": "cap_reached",
-                        "reasoning_snapshot": "OpenRouter daily cap reached — queued, not judged, not paid."}
-        except Exception:
-            return None
-    prompt = (
-        "You judge YouTube comments for a tip. Reward only genuine engagement, "
-        "wit, insight, or community value. Spam, bots, and low-effort noise get nothing. "
-        "High confidence only — if uncertain, say PASS. Reply with exactly one word "
-        "followed by a short reason, like: APPROVE <reason> or PASS <reason>.\n\n"
-        f"Comment: {comment['text'][:500]}"
-    )
-    payload = json.dumps({
-        "model": model,
-        "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 120,
-    }).encode()
-    req = urllib.request.Request(
-        "https://openrouter.ai/api/v1/chat/completions",
-        data=payload,
-        headers={"Authorization": f"Bearer {api_key}",
-                 "Content-Type": "application/json"},
-        method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            data = json.load(resp)
-        text = data["choices"][0]["message"]["content"].strip()
-    except Exception as e:
-        return {"decision": "QUEUED_NEEDS_JUDGE",
-                "hint": "judge_error",
-                "reasoning_snapshot": f"Judge call failed, queued not paid: {str(e)[:200]}"}
-    if text.upper().startswith("APPROVE"):
-        # APPROVE from the judge still does NOT pay in this phase:
-        # pay_comment() logs PAY_DISABLED until cap + rail + floor are set.
-        return {"decision": "JUDGE_APPROVED_PAY_DISABLED",
-                "hint": "llm_approve",
-                "reasoning_snapshot": text[:300]}
-    return {"decision": "JUDGE_PASS",
-            "hint": "llm_pass",
-            "reasoning_snapshot": text[:300]}
-
-
 def judge_comment(comment):
     """
-    Judge (Phase 2): try the OpenRouter LLM when key + model are set,
-    otherwise queue as NEEDS_JUDGE — never approved, never paid, always logged.
-    Spam/low-effort screening is a queue hint only, not a verdict.
+    Judge: queue as NEEDS_JUDGE — never approved, never paid, always logged.
+    The verdict itself comes from the offline rule-based Judge v1.5
+    (alchemist-judge-agent.py) or the on-device Qwen v3 prompt — this
+    bridge holds no hosted LLM judge any more. Spam/low-effort screening
+    is a queue hint only, not a verdict.
     """
-    llm = judge_via_openrouter(comment)
-    if llm is not None:
-        return llm
     text = comment["text"].strip()
-    hint = "needs_llm_judge"
+    hint = "needs_judge"
     if len(text) < 3:
         hint = "likely_noise_queue_low"
     # Community rating (blue suggestion box) is a queue hint ONLY.
@@ -304,28 +248,37 @@ def judge_comment(comment):
         "decision": "QUEUED_NEEDS_JUDGE",
         "hint": hint,
         "reasoning_snapshot": (
-            "No OpenRouter key/model set, so no approval and no pay. "
-            "High confidence only, uncertain = pass, per the Codex. "
-            "Community rating (if any) is a signal, never a verdict."
+            "No hosted judge in this bridge, so no approval and no pay here. "
+            "Verdicts come from the offline rule-based Judge v1.5 or the "
+            "on-device Qwen v3 prompt. High confidence only, uncertain = pass, "
+            "per the Codex. Community rating (if any) is a signal, never a verdict."
         ),
     }
 
 
 def pay_comment(comment, judgement):
     """
-    Pay: DISABLED in v1, by design.
-    This never sends, signs, or simulates a transaction. When the
-    founder sets cap + rail + floor, this is the one function to
-    replace — behind an explicit enable flag, never by default.
+    Pay: NOT implemented in this bridge file, by design — and the
+    old "PAY_DISABLED" label is stale (pen-test Dec 9, 2026, L-8).
+    Pay is ENABLED on devnet only in the Judge
+    (alchemist-judge-agent.py, PAY_ENABLED=True, founder go Dec 6,
+    2026) and settles through the rewards ledger + Solana rail
+    (devnet only, mainnet gated). This bridge file never sends,
+    signs, or simulates a transaction; it only records that the
+    pay stage lives elsewhere, so a reader does not mistake this
+    dead path for the live pay state.
     """
     record = log_decision({
         "stage": "Pay",
-        "decision": "PAY_DISABLED",
+        "decision": "PAY_DEFERRED_TO_LEDGER_RAIL",
         "comment_id": comment["comment_id"],
         "video_id": comment["video_id"],
         "author": comment["author"],
-        "note": ("Pay stage not implemented in v1. No wallet touched, no tx sent. "
-                 "Community rating never triggers pay on its own."),
+        "note": ("Pay is not implemented in this bridge file. The live pay "
+                 "state is PAY_ENABLED_DEVNET in the Judge (founder go, "
+                 "Dec 6, 2026); settlement runs through the rewards ledger "
+                 "+ Solana rail, devnet only. No wallet touched, no tx sent "
+                 "here. Community rating never triggers pay on its own."),
     })
     return record
 

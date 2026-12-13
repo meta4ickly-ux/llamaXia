@@ -81,7 +81,8 @@ HF_TOKEN=<from vault> HF_MODEL=Qwen/Qwen2.5-3B-Instruct python3 test_judge_model
 
 - Score: 11/11 verdicts + confidences matching the labels in
   `test_judge_chain.py` (3 approvals, 5 clear failures, 3 ambiguous PASS).
-- `pay_disabled_all: true` in the scorecard, 0 payment attempts.
+- `pay_state_all: true` in the scorecard (every run carried the
+  declared pay-guard state), 0 payment attempts by the chain.
 - Every run has a complete log line in `alchemist-decisions.jsonl`
   with `model` = the HF model id.
 

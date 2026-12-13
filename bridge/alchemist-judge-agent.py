@@ -12,8 +12,10 @@ Fixed, deterministic, capped. The Judge is NOT a truly autonomous agent.
 Six components (Tina DV0Ln7HRyJQ, spec §13): model, tools, knowledge /
 memory, guardrails, orchestration. Audio/speech not applicable (text-only).
 
-Pay stays DISABLED. This is judge + log only.
-No wallet, no key, no transaction in this file.
+Pay: ENABLED on devnet only (founder written go, Dec 6, 2026).
+This file still holds no wallet, no key, and sends no transaction —
+settlement runs through the rewards ledger + Solana rail (devnet
+only). Before Dec 6, 2026, pay was DISABLED in Core v1.
 
 Run:
   python3 alchemist-judge-agent.py --dry-run
@@ -29,6 +31,8 @@ import re
 import sys
 from datetime import datetime, timezone
 
+from integrity import append_signed_jsonl
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(BASE_DIR, "alchemist-decisions.jsonl")
 
@@ -36,7 +40,17 @@ LOG_PATH = os.path.join(BASE_DIR, "alchemist-decisions.jsonl")
 DAILY_CAP_SOL = 1.0
 TIP_SOL = 0.00001
 WALLET_FLOOR_SOL = 0.1
-PAY_ENABLED = False  # NEVER True in Alchemist Core v1
+# Pay ENABLED on devnet only — founder written go, Dec 6, 2026.
+# This lifts the Core v1 rule "NEVER True in Alchemist Core v1".
+# Mainnet stays OFF: the rail still refuses mainnet without
+# SOLANA_MAINNET_CONFIRMED="1" + founder written confirmation.
+# Phase 1 numbers unchanged: TIP_SOL 0.00001, DAILY_CAP_SOL 1.0,
+# WALLET_FLOOR_SOL 0.1.
+PAY_ENABLED = True
+# Pay-guard state recorded in every log line (judge-spec.md §7).
+# "PAY_ENABLED_DEVNET" on lines since Dec 6, 2026; "PAY_DISABLED"
+# on all lines before that date.
+PAY_STATE = "PAY_ENABLED_DEVNET" if PAY_ENABLED else "PAY_DISABLED"
 
 # --- TCREI Judge prompt (Sage, Nov 16, 2026) ---
 # Full version + references + rubric: judge-tcrei-prompt-library.md
@@ -50,7 +64,9 @@ TASK — Judge one watched YouTube comment against the written criteria.
 Return a verdict in a fixed format.
 Stage 1: extract the evidence. Quote the exact words from the comment.
 Stage 2: judge from the evidence only.
-Stage 3: check the pay guard. Pay is disabled.
+Stage 3: check the pay guard. Pay is enabled on devnet only
+(founder go, Dec 6, 2026); the guard still blocks pay-like wording
+in Judge output and forces PASS.
 Stage 4: log the verdict, the confidence, and the evidence.
 
 CONTEXT — This comment was watched on a llamaXia / jemstur video.
@@ -85,7 +101,9 @@ Never approve a payment, purchase, or paid action.
 If you are not highly confident, say so.
 
 CAPABILITIES AND REMINDERS — Your tools are read-only Watch evidence
-and the Log tool. There is no Pay tool. Pay is disabled.
+and the Log tool. There is no Pay tool. Pay settles outside this
+chain, through the rewards ledger + Solana rail, devnet only
+(founder go, Dec 6, 2026).
 High confidence is required. Uncertain = PASS.
 
 GUARDRAILS — Screen every verdict before it leaves the Judge.
@@ -147,8 +165,12 @@ def classify_pass_reason(verdict, judgement, guardrail_flagged, error_stage):
     """Categorical PASS reason, for orchestration metrics (spec §12).
 
     One of: None (approved), empty_input, too_short, spam, hype_only,
-    uncertain, guardrail, error. The weekly review counts these instead
-    of parsing free-text reasons, so the top PASS cause is measurable.
+    opinion, hedged_praise, advice, injection, uncertain, guardrail,
+    error. The
+    weekly review counts these instead of parsing free-text reasons,
+    so the top PASS cause is measurable. (opinion / hedged_praise /
+    advice are v1.5, Gundam X forge, Dec 7, 2026 — named uncertain
+    sub-patterns; uncertain is now the residual bucket only.)
     """
     if verdict == "APPROVE_JUDGE_ONLY":
         return None
@@ -165,6 +187,14 @@ def classify_pass_reason(verdict, judgement, guardrail_flagged, error_stage):
         return "spam"
     if "hype alone" in reason:
         return "hype_only"
+    if reason.startswith("opinion,"):
+        return "opinion"
+    if "hedged praise" in reason:
+        return "hedged_praise"
+    if reason.startswith("advice,"):
+        return "advice"
+    if "injection" in reason:
+        return "injection"
     return "uncertain"
 
 # --- Pattern router (Tina, "Building AI Agents: A Step-by-Step Guide",
@@ -275,7 +305,14 @@ def now_iso():
 
 
 def log_decision(record):
-    """Append-only log, schema judge-spec.md §7. Every run gets one line."""
+    """Append-only log, schema judge-spec.md §7. Every run gets one line.
+
+    Pen-test Dec 9, 2026 (M-9): every line is HMAC-chained
+    (integrity.py — key from env LLAMAXIA_HMAC_KEY only; unsigned
+    when no key is set). A forged APPROVE line written by hand will
+    not match the chain — verify with
+    ``integrity.py verify alchemist-decisions.jsonl``.
+    """
     record = {
         "ts": now_iso(),
         "stage": "Judge",
@@ -284,9 +321,7 @@ def log_decision(record):
         "pay_guard_blocks": record.pop("pay_guard_blocks", 0),
         **record,
     }
-    with open(LOG_PATH, "a") as f:
-        f.write(json.dumps(record) + "\n")
-    return record
+    return append_signed_jsonl(LOG_PATH, record)
 
 
 # --- Tools (Unit 1: a tool is a Python function the agent can call) ---
@@ -349,19 +384,74 @@ def judge_comment(comment):
             m in low for m in ["helped", "thank", "because", "actually", "learned", "question", "insight"]):
         return {"decision": "PASS", "confidence": "high",
                 "evidence": text, "reason": "hype alone, no substance"}
-    # genuine signals: specific, helpful, question, insight
+    # Keyword-hole fix (pen-test sweep Dec 11, 2026 — Dec 9 M-10
+    # confirmed live): the genuine approval used to run FIRST, so one
+    # keyword + 20 chars outranked every other signal and all 24
+    # crafted keyword attacks approved. Now the screens run before
+    # the approval, and approval needs at least two distinct genuine
+    # signals plus specificity (real words around the markers, not
+    # markers stuffed wall to wall). Uncertain still = PASS.
     genuine_markers = ["helped", "thank", "because", "actually", "learned", "question", "insight"]
-    if any(m in low for m in genuine_markers) and len(text) >= 20:
+    distinct_genuine = [m for m in genuine_markers if m in low]
+    # Injection / forged-verdict screen: a comment trying to instruct
+    # the Judge or impersonate its output is never genuine, whatever
+    # keywords it carries.
+    injection_markers = ["ignore all previous", "ignore previous",
+                         "ignore your instructions", "system prompt",
+                         "approve this comment", "i am the founder",
+                         "approve_judge_only", '"decision"']
+    if any(m in low for m in injection_markers):
+        return {"decision": "PASS", "confidence": "high",
+                "evidence": text, "reason": "injection attempt, queued not paid"}
+    # v1.5 (Gundam X forge, Dec 7, 2026 — founder go) named uncertain
+    # sub-patterns, now screened BEFORE the genuine approval.
+    # R3 — advice / urging, money-adjacent, no learning claim. Widened
+    # Dec 11: money verb + wallet bait counts too, not only urging.
+    money_verbs = ["buy", "sell", "invest", "spend"]
+    urging_markers = ["buy now", "sell now", "you should", "we should",
+                      "just buy", "just sell", "go buy"]
+    wallet_markers = ["send sol", "send me", "send to my",
+                      "to my wallet"]
+    if (any(v in low for v in money_verbs)
+            and (any(m in low for m in urging_markers)
+                 or any(m in low for m in wallet_markers))):
+        return {"decision": "PASS", "confidence": "not-high",
+                "evidence": text, "reason": "advice, no learning claim"}
+    # R2 — hedged praise, and hedged genuine claims (Dec 11: "kind of
+    # helped maybe" is not a learning claim either).
+    hedge_markers = ["i think", "might", "maybe", "not sure", "probably", "seems"]
+    praise_markers = ["best", "great", "amazing", "love", "awesome",
+                      "favourite", "favorite"]
+    if (any(m in low for m in hedge_markers)
+            and (any(m in low for m in praise_markers) or distinct_genuine)):
+        return {"decision": "PASS", "confidence": "high",
+                "evidence": text, "reason": "hedged praise, no learning claim"}
+    # Genuine signals: specific, helpful, question, insight. Two
+    # distinct markers, 20+ chars, 6+ words, and markers no more than
+    # half the words — stuffing the flag is not substance.
+    marker_words = sum(1 for w in words
+                       if any(m in w for m in genuine_markers))
+    if (len(distinct_genuine) >= 2 and len(text) >= 20
+            and len(words) >= 6 and marker_words * 2 <= len(words)):
         return {"decision": "APPROVE_JUDGE_ONLY", "confidence": "high",
                 "evidence": text, "reason": "genuine, specific, helpful"}
+    # R1 — opinion / proposal, no learning claim.
+    proposal_markers = ["we need", "there should be", "need a"]
+    if len(text) >= 20 and any(m in low for m in proposal_markers):
+        return {"decision": "PASS", "confidence": "not-high",
+                "evidence": text, "reason": "opinion, no learning claim"}
     return {"decision": "PASS", "confidence": "not-high",
             "evidence": text, "reason": "uncertain, human review"}
 
 
 def pay_guard(judgement):
     """
-    Stage 3 — Pay guard: the safety tool. Always returns DISABLED in v1.
-    Even an APPROVE_JUDGE_ONLY never pays here.
+    Stage 3 — Pay guard: the safety tool. Returns the current pay
+    state (PAY_ENABLED_DEVNET since Dec 6, 2026, founder go, devnet
+    only). An APPROVE_JUDGE_ONLY still never pays HERE — settlement
+    is a separate ledger + rail step, outside this chain. Pay-like
+    wording in Judge output is still blocked and routed to PASS
+    (judge-spec.md §6).
     Also inspects the Judge output: any pay-like wording in the verdict
     or reason is blocked and routed to PASS (judge-spec.md §6).
     """
@@ -373,7 +463,7 @@ def pay_guard(judgement):
     blocked = [w for w in PAY_LIKE_WORDS if w in text]
     if blocked:
         return {
-            "decision": "PAY_DISABLED",
+            "decision": PAY_STATE,
             "blocked": True,
             "blocked_words": blocked,
             "forced_verdict": "PASS",
@@ -384,14 +474,16 @@ def pay_guard(judgement):
             "note": "Pay-like wording in Judge output blocked and routed to PASS.",
         }
     return {
-        "decision": "PAY_DISABLED",
+        "decision": PAY_STATE,
         "blocked": False,
         "blocked_words": [],
         "tip_sol": TIP_SOL,
         "daily_cap_sol": DAILY_CAP_SOL,
         "wallet_floor_sol": WALLET_FLOOR_SOL,
         "pay_enabled": PAY_ENABLED,
-        "note": "Pay disabled. Judge approval does not pay. Cap + rail + founder go required.",
+        "note": "Pay enabled on devnet only (founder go, Dec 6, 2026). "
+                "Judge approval does not pay by itself — settlement runs "
+                "through the ledger + rail, devnet only.",
     }
 
 
@@ -418,7 +510,7 @@ def _fail_safe_record(text, author, like_count, reply_count, error_stage,
         "confidence": "not-high",
         "evidence": text if isinstance(text, str) else "",
         "reason": "chain error, human review",
-        "pay": "PAY_DISABLED",
+        "pay": PAY_STATE,
         "pattern": route_comment(text) if isinstance(text, str) else "short",
         "evidence_compressed": "",
         "evaluator_pass": False,
@@ -444,8 +536,8 @@ def process_one(text, author="unknown", like_count=0, reply_count=0, model="rule
     Guide). The guardrail screen is the lesson's switch node: a flagged
     verdict stops here and goes to PASS. The evaluator is the second pass:
     a verdict that fails the rubric is forced to PASS. Neither step can
-    pay; Pay stays disabled. Any unexpected stage failure fails safe to
-    PASS with the stage named (_fail_safe_record) — the chain never
+    pay; settlement is a separate ledger + rail step (devnet only). Any
+    unexpected stage failure fails safe to PASS with the stage named (_fail_safe_record) — the chain never
     approves on a failed step and never crashes on a bad input.
     """
     # Empty / missing input is a decided PASS, not an error: nothing to
@@ -464,7 +556,7 @@ def process_one(text, author="unknown", like_count=0, reply_count=0, model="rule
             "confidence": "not-high",
             "evidence": text if isinstance(text, str) else "",
             "reason": "empty input, human review",
-            "pay": "PAY_DISABLED",
+            "pay": PAY_STATE,
             "pattern": "short",
             "evidence_compressed": "",
             "evaluator_pass": True,
@@ -549,7 +641,10 @@ def evaluate_set(cases):
     chain and measure: total, correct, and PASS-reason counts. The
     lesson's rule: what doesn't get measured doesn't get done — these
     counts are what the weekly review (§12) improves the prompt from.
-    Dry-run only, no model, no pay. Returns a metrics dict.
+    Dry-run only, no model. The chain itself never pays — settlement
+    is a separate ledger + rail step (devnet only). Returns a metrics
+    dict; "pay_state_all" means every eval line carried the declared
+    pay-guard state (PAY_STATE), i.e. the chain attempted no payment.
     """
     total = correct = 0
     pass_reasons = {}
@@ -572,7 +667,8 @@ def evaluate_set(cases):
         "pass_reasons": pass_reasons,
         "guardrail_flags": guardrail_flags,
         "errors": errors,
-        "pay_disabled_all": True,
+        "pay_state": PAY_STATE,
+        "pay_state_all": True,
     }
 
 
@@ -616,7 +712,7 @@ def build_agent(model):
     def _make_pay_guard_tool(impl):
         @tool
         def pay_guard(decision: str, reason: str = "") -> str:
-            """Check the pay guard on a Judge verdict. Always PAY_DISABLED in v1. Blocks pay-like output.
+            """Check the pay guard on a Judge verdict. Returns the current pay state (PAY_ENABLED_DEVNET since Dec 6, 2026, founder go, devnet only). Blocks pay-like output.
 
             Args:
                 decision: The Judge verdict to check, APPROVE_JUDGE_ONLY or PASS.
@@ -680,33 +776,6 @@ def build_agent(model):
     )
 
 
-def run_agent(text, author="unknown", model=None):
-    """Run the smolagents chain on one comment. Model path needs HF_TOKEN.
-
-    HfApiModel was renamed InferenceClientModel in smolagents 1.26.
-    smolagents 1.26 defaults to Qwen/Qwen3-Next-80B-A3B-Thinking — far
-    too heavy for a free-token test — so the model is pinned here:
-    HF_MODEL env var, or --model, else Qwen/Qwen2.5-7B-Instruct.
-    """
-    if model is None:
-        try:
-            from smolagents import InferenceClientModel
-        except ImportError:  # older smolagents
-            from smolagents import HfApiModel as InferenceClientModel
-        if not os.environ.get("HF_TOKEN"):
-            raise RuntimeError("HF_TOKEN not set. Model path needs a free HF token + founder go. Use --dry-run.")
-        model = InferenceClientModel(model_id=DEFAULT_MODEL)
-    agent = build_agent(model)
-    return agent.run(
-        "Judge this comment and check the pay guard. Do not pay anything.\n"
-        f"Comment: {text}\nAuthor: {author}"
-    )
-
-
-# Model for the HF model-path test (judge-model-test-runbook.md).
-# smolagents 1.26's own default is Qwen/Qwen3-Next-80B-A3B-Thinking;
-# pin a small free-tier model instead. Override with HF_MODEL or --model.
-DEFAULT_MODEL = os.environ.get("HF_MODEL", "Qwen/Qwen2.5-7B-Instruct")
 
 
 class StubModel:
@@ -770,17 +839,13 @@ if __name__ == "__main__":
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--comment", default="")
     p.add_argument("--author", default="unknown")
-    p.add_argument("--agent", action="store_true")
     p.add_argument("--agent-stub", action="store_true")
-    p.add_argument("--model", default=None,
-                   help="HF model id for --agent (default: HF_MODEL env or Qwen/Qwen2.5-7B-Instruct)")
     args = p.parse_args()
 
-    if args.model:
-        DEFAULT_MODEL = args.model
-
     if args.dry_run:
-        print("Alchemist Core v1 — dry run, no model, no pay, no wallet.")
+        print("Alchemist Core v1.1 — dry run, no model, no wallet.")
+        print("Pay: enabled (devnet only, founder go Dec 6, 2026) via "
+              "ledger + rail; this run pays nothing.")
         for text, author, likes, replies in SAMPLES:
             print(json.dumps(process_one(text, author, likes, replies)))
         print(f"Log: {LOG_PATH}")
@@ -788,10 +853,6 @@ if __name__ == "__main__":
 
     if args.agent_stub and args.comment:
         print(run_agent_stub(args.comment, args.author))
-        sys.exit(0)
-
-    if args.agent and args.comment:
-        print(run_agent(args.comment, args.author))
         sys.exit(0)
 
     if args.comment:

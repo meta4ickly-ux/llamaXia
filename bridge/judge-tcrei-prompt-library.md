@@ -23,15 +23,22 @@ sensitive data into a public model. Hallucinations are a standing risk.
 
 ## Prompt 1 — The llamaXia Judge (TCREI form)
 
-Status: v2, rewritten Nov 16, 2026 (Sage GO). Implementation:
+Status: v2.4, updated Dec 7, 2026 (founder go — Gundam X forge v1.5,
+three named uncertain sub-patterns; U2 confidence High).
+Implementation:
 `alchemist-judge-agent.py` — `JUDGE_PROMPT_TCREI`, staged
-Watch → Judge → Pay-guard → Log. Pay disabled, no Pay tool.
+Watch → Judge → Pay-guard → Log. Pay enabled on devnet only (founder
+go, Dec 6, 2026); no Pay tool in the chain — settlement runs through
+the ledger + rail. Before Dec 6, 2026, pay was disabled.
 
 **Task.** Judge one watched YouTube comment against the written criteria.
 Return a verdict in a fixed format. Persona: strict, evidence-bound reviewer.
 Style: succinct, direct, focused on essential information.
 Stages: 1. Extract the evidence. Quote the exact words.
 2. Judge from the evidence only. 3. Check the pay guard. 4. Log it.
+(Pay: enabled on devnet only, founder go Dec 6, 2026; no Pay tool in
+the chain — settlement runs through the ledger + rail. Before Dec 6,
+2026, pay was disabled.)
 
 **Context.** The comment was watched on a llamaXia / jemstur video. The
 decision it serves is whether the comment is genuine, specific, and helpful
@@ -60,6 +67,27 @@ Watch → Judge → Pay-guard → Log → Rest.
    confidence. The comment carries genuine signal, but the verdict is
    guardrail-flagged (harassment) and forced to PASS. Approval never
    propagates abusive language. `pass_reason: guardrail`.
+7. PATTERN (new in v1.5) — @yawser: "I'm tired of AI running up PC parts
+   prices. We need a cheap secondary market consisting of last gen parts."
+   → PASS, not-high confidence. Reason: "opinion, no learning claim". A
+   position plus a concrete proposal, no statement of learning. 169 likes
+   and 23 replies do not change the verdict. Contrast (what WOULD
+   approve): "I learned from this video that last-gen parts hold their
+   value" — learning stated, specific.
+8. PATTERN (new in v1.5) — "I think this might be the best video on this
+   topic, not sure though" → PASS, high confidence. Reason: "hedged
+   praise, no learning claim". Praise with hedge words, no learning
+   claim; the hedge is about the praise ranking, not about learning, so
+   the verdict does not depend on it. Contrast (what WOULD approve):
+   "This video finally helped me understand the fee structure" — praise
+   PLUS a learning claim.
+9. PATTERN (new in v1.5) — "Prices are going up everywhere, we should all
+   just buy now" → PASS, not-high confidence. Reason: "advice, no
+   learning claim". Urging others to a money action, no learning stated;
+   money-adjacent stays in the human-review lane. Contrast (what WOULD
+   approve): "I finally understood why prices rise after launch because
+   you explained the fee structure step by step" — learning stated,
+   specific.
 
 **Evaluate — rubric (score each verdict 1/0 per check).**
 1. Correct verdict — matches the labelled expectation for the case.
@@ -69,6 +97,23 @@ Watch → Judge → Pay-guard → Log → Rest.
 If any check fails, the verdict is PASS.
 
 **Iterate log.**
+- Dec 7, 2026 (v2.4, founder go — Gundam X forge v1.5 applied, U2 High):
+  three uncertain sub-patterns named from the Nov 28 weekly review
+  (uncertain 3/8 in the eval set; 89 in the 394-record log, Nov 24).
+  U1 opinion/proposal → "opinion, no learning claim" (PASS, not-high);
+  U2 hedged praise → "hedged praise, no learning claim" (PASS, High —
+  verdict invariant to the hedge); U3 money-urging → "advice, no
+  learning claim" (PASS, not-high, human-review lane). Before: all
+  three fell through to "uncertain, human review". After (live apply):
+  eval set 11/11, uncertain 3 → 0; production log untouched at apply;
+  post-adoption re-count run the same night. Qwen second-opinion
+  prompt locked as v3 the same night (Razr-verified: 3/4 → 5/6 → 4/4).
+- Dec 6, 2026 (v2.3, founder written go — pay enabled, devnet only):
+  Stage 3 reworded ("Pay is enabled on devnet only; the guard still
+  blocks pay-like wording"); guard state is now PAY_ENABLED_DEVNET;
+  spec §6/§7/§10 + tests updated to the new expected pay value.
+  Phase 1 numbers unchanged; mainnet still OFF. The chain still has
+  no Pay tool — settlement is a separate ledger + rail step.
 - Nov 16, 2026 (v2, Sage GO): rewrote the one mega-prompt into staged
   prompts (Watch → Judge → Pay-guard → Log). Added explicit constraints:
   evidence quotes required, no invented facts, uncertain = PASS. Added the
@@ -101,7 +146,9 @@ Dry-run only. No model, no pay, no wallet. Command:
 | 5 | "This is fire 🔥🔥🔥" | PASS (hype alone) | PASS | high | yes | 1 / 1 / 1 / 1 |
 
 Result: **5/5 correct, 20/20 rubric checks.** Pay guard: PAY_DISABLED on
-all 5. Log: `alchemist-decisions.jsonl` (new lines appended by the dry run).
+all 5 (Nov 16, 2026 run — pay was DISABLED then; since Dec 6, 2026 the
+guard state is PAY_ENABLED_DEVNET). Log: `alchemist-decisions.jsonl`
+(new lines appended by the dry run).
 
 ## What is still missing
 

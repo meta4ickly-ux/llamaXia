@@ -52,9 +52,10 @@ existing `evaluate_set()` behaviour, the same as
 `test_judge_chain.py`. The review's counts come from the returned
 metrics dict, so the extra log lines cannot change them.
 
-Pay stays DISABLED, mainnet off, $0 moved. Read-only except the
-11 eval log lines above. Never edits the log, never pays, never
-calls a model, never posts, never deploys. No cron installed.
+Pay enabled on devnet only (founder go, Dec 6, 2026); mainnet off.
+Read-only except the 11 eval log lines above. Never edits the log,
+never pays, never calls a model, never posts, never deploys. No cron
+installed.
 
 Run: .venv/bin/python judge-weekly-review.py
   or: .venv/bin/python judge-weekly-review.py --routine judge-weekly-review-routine.json
@@ -73,7 +74,8 @@ Verify (Nov 28, 2026 — full log in judge-weekly-review-verify-nov28.md):
     lines) → same counts, verdicts 3 APPROVE / 8 PASS, all PAY_DISABLED.
   .venv/bin/python test_judge_chain.py → exit 0, 11/11 labelled cases,
     "zero payment attempts"; log 436 after (+14, the test's own lines).
-  Zero payment attempts everywhere. Pay disabled, mainnet off.
+  Zero payment attempts by the chain everywhere. Pay enabled on
+  devnet only (founder go, Dec 6, 2026); mainnet off.
 """
 
 import argparse
@@ -85,7 +87,12 @@ from collections import Counter
 _HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ROUTINE = os.path.join(_HERE, "judge-weekly-review-routine.json")
 LOG_PATH = os.path.join(_HERE, "alchemist-decisions.jsonl")
-PAY_DISABLED = "PAY_DISABLED"
+# Pay-guard states the log may legitimately carry. PAY_DISABLED on
+# lines before Dec 6, 2026; PAY_ENABLED_DEVNET on lines since the
+# founder's written go that day (devnet only). Any other value is
+# unexpected and gets counted, not smoothed over.
+PAY_STATE = "PAY_ENABLED_DEVNET"
+KNOWN_PAY_STATES = {"PAY_DISABLED", "PAY_ENABLED_DEVNET"}
 
 # Load the rule-based Judge chain by path (hyphenated filename),
 # same pattern as watch_folder.py / test_judge_chain.py.
@@ -147,8 +154,10 @@ def main():
     if rows:
         verdicts = Counter(r.get("verdict", r.get("decision", "?")) for r in rows)
         print(f"  log verdicts: {dict(verdicts)}")
-        payments = [r for r in rows if r.get("pay") != PAY_DISABLED]
-        print(f"  log payment attempts: {len(payments)} (must be 0)")
+        # The chain attempts no payment: every line must carry a known
+        # pay-guard state. Anything else is counted, not smoothed over.
+        unexpected = [r for r in rows if r.get("pay") not in KNOWN_PAY_STATES]
+        print(f"  log lines with unexpected pay state: {len(unexpected)} (must be 0)")
 
     # 2. Watch folder from the routine — empty inbox by design.
     folder = os.path.join(_HERE, routine["watch_folder"]["path"])
@@ -171,10 +180,11 @@ def main():
     print(f"\n  evaluate_set(): total={metrics['total']} "
           f"correct={metrics['correct']} errors={metrics['errors']} "
           f"guardrail_flags={metrics['guardrail_flags']} "
-          f"pay_disabled_all={metrics['pay_disabled_all']}")
+          f"pay_state={metrics['pay_state']} "
+          f"pay_state_all={metrics['pay_state_all']}")
     print(f"  PASS reasons (from evaluate_set()): {dict(metrics['pass_reasons'])}")
     print(f"  payment attempts in eval: 0 "
-          f"(pay_disabled_all={metrics['pay_disabled_all']})")
+          f"(pay_state_all={metrics['pay_state_all']})")
 
     # 4. Hand-count check: evaluator output vs the routine's
     # hand-derived expected PASS reasons.
@@ -183,14 +193,14 @@ def main():
     ok_correct = metrics["correct"] == expected["correct"]
     ok_reasons = dict(metrics["pass_reasons"]) == dict(expected["pass_reasons_hand_count"])
     ok_errors = metrics["errors"] == expected["errors"]
-    ok_pay = metrics["pay_disabled_all"] is True and expected["pay_disabled_all"] is True
+    ok_pay = metrics["pay_state_all"] is True and expected["pay_state_all"] is True
     print(f"\n  hand-count check: total {'MATCH' if ok_total else 'MISMATCH'} "
           f"({metrics['total']} vs {expected['total']}), "
           f"correct {'MATCH' if ok_correct else 'MISMATCH'} "
           f"({metrics['correct']} vs {expected['correct']}), "
           f"PASS reasons {'MATCH' if ok_reasons else 'MISMATCH'}, "
           f"errors {'MATCH' if ok_errors else 'MISMATCH'}, "
-          f"pay-disabled {'MATCH' if ok_pay else 'MISMATCH'}")
+          f"pay-state {'MATCH' if ok_pay else 'MISMATCH'}")
     if not ok_reasons:
         print(f"    evaluator: {dict(metrics['pass_reasons'])}")
         print(f"    hand count: {dict(expected['pass_reasons_hand_count'])}")

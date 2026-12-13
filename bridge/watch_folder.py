@@ -43,10 +43,11 @@ Point it at a real folder later, one of these ways (first wins):
 Until the founder picks a folder, the inbox stays empty and every
 run judges zero files. That is the correct idle state, not a bug.
 
-Pay stays DISABLED, mainnet off, $0 moved. Judge + log only.
-Never posts, never replies, never pays. No wallet, no key, no
-network, no YouTube API call. Rule-based Judge is the decider;
-Qwen is second opinion only and is not called here.
+Pay enabled on devnet only (founder go, Dec 6, 2026); mainnet off.
+This watcher itself judges + logs only — never posts, never replies,
+never pays. No wallet, no key, no network, no YouTube API call.
+Rule-based Judge is the decider; Qwen is second opinion only and is
+not called here.
 
 Usage (bridge venv — plain system python3 fails on smolagents):
     ~/workspace/llamaxia-bridge/.venv/bin/python watch_folder.py --dry-run
@@ -82,7 +83,12 @@ _spec = importlib.util.spec_from_file_location(
 judge = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(judge)
 
-PAY_DISABLED = "PAY_DISABLED"
+# Expected pay-guard state on every Judge record this watcher logs.
+# PAY_ENABLED_DEVNET since Dec 6, 2026 (founder go, devnet only);
+# PAY_DISABLED on all lines before that date. The watcher aborts if
+# the Judge's pay state drifts from this — a drift means the guard
+# changed under it, and judging must stop until a human looks.
+PAY_STATE = "PAY_ENABLED_DEVNET"
 
 
 def resolve_folder(cli_folder):
@@ -95,9 +101,34 @@ def resolve_folder(cli_folder):
     return DEFAULT_FOLDER
 
 
+# Pen-test Dec 9, 2026 (L-6): 1 MB per comment file — a comment
+# JSON file is kilobytes; anything bigger is not a comment file.
+MAX_FILE_SIZE_BYTES = 1_000_000
+
+
 def file_hash(path):
     with open(path, "rb") as f:
         return hashlib.sha256(f.read()).hexdigest()
+
+
+def check_file_safe(folder, path):
+    """L-6 safety check for one candidate file. Returns an error
+    string, or None when the file is safe to read: not a symlink,
+    its real path stays inside the watched folder, and it is under
+    the size cap (checked BEFORE any full read into memory)."""
+    if os.path.islink(path):
+        return "symlink rejected"
+    real_folder = os.path.realpath(folder)
+    real_path = os.path.realpath(path)
+    if os.path.commonpath([real_folder, real_path]) != real_folder:
+        return "real path outside the watched folder"
+    try:
+        size = os.path.getsize(path)
+    except OSError as exc:
+        return f"unreadable: {exc}"
+    if size > MAX_FILE_SIZE_BYTES:
+        return f"file too large ({size} bytes > {MAX_FILE_SIZE_BYTES} cap)"
+    return None
 
 
 def list_comment_files(folder):
@@ -189,6 +220,12 @@ def main(argv=None):
     to_judge = []
     skipped = []
     for path in files:
+        # L-6: symlink / outside-folder / oversize files are skipped
+        # before any read (file_hash reads the whole file twice).
+        safe_error = check_file_safe(folder, path)
+        if safe_error:
+            skipped.append((os.path.basename(path), safe_error))
+            continue
         digest = file_hash(path)
         key = seen_key(folder, path, digest)
         if key in seen:
@@ -216,7 +253,7 @@ def main(argv=None):
         record = judge.process_one(
             comment["text"], comment["author"],
             comment["like_count"], comment["reply_count"])
-        assert record.get("pay") == PAY_DISABLED, "pay guard drift — aborting"
+        assert record.get("pay") == PAY_STATE, "pay guard drift — aborting"
         seen[seen_key(folder, path, digest)] = {
             "verdict": record["verdict"],
             "confidence": record["confidence"],

@@ -33,6 +33,14 @@ obfuscation for the crew log, not authenticated crypto — the
 spec says so, and a bad verdict in Noxcript is still a bad
 verdict.
 
+Pen-test Dec 9, 2026 (L-7): the cipher is unauthenticated
+obfuscation BY DESIGN and is left exactly as-is. Integrity does
+NOT come from this cipher — it comes from the HMAC chain in
+integrity.py, which signs the plain JSONL log lines and the
+ledger rows (key from env LLAMAXIA_HMAC_KEY only). Do not "fix"
+this cipher into authenticated crypto; that would change the
+log language itself, which is a founder decision.
+
 Live use (NOT wired in yet — that is a founder decision)
 --------------------------------------------------------
 - Watch:  encode_log_line(plain, key)  -> write the result to the log.

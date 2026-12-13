@@ -4,19 +4,19 @@ Source: Tina Huang, "How To Learn To Code In 2026" (oshQg1uSRvg) — learn archi
 
 ## The system, in one paragraph
 
-A fixed, deterministic chain judges YouTube comments and logs the verdicts. It never pays. A thin MCP server exposes the same chain to any MCP client. The bridge (Solana rail, devnet simulation) is a separate system that the Judge does not touch. Crocbot X is the separate open-source shell that hosts the Judge as one bot among many.
+A fixed, deterministic chain judges YouTube comments and logs the verdicts. It never pays by itself — settlement is a separate ledger + rail step, devnet only (founder go, Dec 6, 2026). A thin MCP server exposes the same chain to any MCP client. The bridge (Solana rail, devnet) is a separate system that the Judge does not touch. Crocbot X is the separate open-source shell that hosts the Judge as one bot among many.
 
 ## Components
 
 | Component | File | Job |
 |---|---|---|
 | Judge chain | `llamaxia-bridge/alchemist-judge-agent.py` | Route → Watch → Judge → Pay-guard → Evaluator → Log. Rule-based v2 offline; smolagents CodeAgent when a model is attached. |
-| Spec | `llamaxia-bridge/judge-spec.md` (v1.1) | Criteria, fixed output, high-confidence definition, PASS definition, pay-guard as code, log schema, tool allowlist, weekly review. A prompt change is a versioned edit here, never silent drift. |
+| Spec | `llamaxia-bridge/judge-spec.md` (v1.4) | Criteria, fixed output, high-confidence definition, PASS definition, pay-guard as code, log schema, tool allowlist, weekly review. A prompt change is a versioned edit here, never silent drift. |
 | Prompt | `llamaxia-bridge/judge-tcrei-prompt-library.md` | Sage TCREI form: Task, Context, References, Evaluate, Iterate. RSST for the last 20%. |
 | MCP server | `llamaxia-bridge/mcp_judge_server.py` | stdio JSON-RPC. Tools: watch_comment, judge_comment, log_decision. No Pay tool. Pay-guard runs on every call. |
-| Tests | `test_judge_chain.py` (11/11), `test_judge_lessons.py` (21 checks) | Labelled set, pay-guard blocks, allowlist, MCP over stdio, log schema. Zero payment attempts in any run. |
+| Tests | `test_judge_chain.py` (11/11), `test_judge_lessons.py` (21 checks) | Labelled set, pay-guard blocks, allowlist, MCP over stdio, log schema. Zero payment attempts by the chain in any run. |
 | Log | `llamaxia-bridge/alchemist-decisions.jsonl` | Append-only. Every run, including PASS, produces one complete line (§7 schema + pattern + evaluator result). |
-| Bridge / rail | `llamaxia-bridge/bridge.py`, `solana_rail.py` | Separate from the Judge. Pay disabled, mainnet off, devnet simulation only. The Judge never calls the rail. |
+| Bridge / rail | `llamaxia-bridge/bridge.py`, `solana_rail.py` | Separate from the Judge. Pay enabled on devnet only (founder go, Dec 6, 2026); mainnet off. The Judge never calls the rail — settlement is a separate step. |
 
 ## Data flow
 

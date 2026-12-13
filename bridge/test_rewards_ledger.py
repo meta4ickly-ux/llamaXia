@@ -12,11 +12,14 @@ quirk — this file itself needs no smolagents, but run it in the
 venv anyway so every bridge test uses one runner.)
 """
 
+import contextlib
 import os
 import sqlite3
 import sys
 import tempfile
 from datetime import date, timedelta
+
+import rewards_ledger as _rl_module
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -48,6 +51,42 @@ def new_ledger(today=None):
                          today=today or date(2026, 11, 28))
 
 
+def _fake_verifier_ok(tx_signature, amount_lamports, recipient):
+    """Mock RPC verifier (pen-test Dec 9, 2026, M-5): no live network.
+    Reports the tx confirmed, no error, amount + recipient matching
+    whatever mark_paid() asked about — the settlement-flow tests
+    prove the ledger plumbing, not the RPC parse (that is covered
+    by the dedicated M-5 tests in test_pen_test_fixes.py)."""
+    return {"verified": True, "confirmed": True, "err": None,
+            "amount_lamports": amount_lamports, "recipient": recipient}
+
+
+@contextlib.contextmanager
+def _patched_cap(value):
+    """Temporarily lower the daily cap (M-8 test support, Dec 9, 2026).
+
+    accrue() now accepts ONLY the locked phase rate (10,000 lamports),
+    so a test that used to fill the 1 SOL cap with one bulk accrual
+    must instead fill a SMALLER cap with phase-rate accruals. The
+    cap behaviour under test is unchanged; only the scale shrinks.
+    Restores the real cap afterwards, even on failure.
+    """
+    old = _rl_module.DAILY_CAP_LAMPORTS
+    _rl_module.DAILY_CAP_LAMPORTS = value
+    try:
+        yield
+    finally:
+        _rl_module.DAILY_CAP_LAMPORTS = old
+
+
+def _accrue_n(led, channel_id, n, prefix, **kw):
+    """Accrue n phase-rate rewards for one channel (distinct decisions)."""
+    results = []
+    for i in range(n):
+        results.append(led.accrue(channel_id, f"{prefix}-{i}", **kw))
+    return results
+
+
 def test_accrue_one_reward():
     led = new_ledger()
     r = led.accrue("UC-creator-1", "dec-001", is_creator=True)
@@ -74,29 +113,40 @@ def test_threshold_needs_500_approves():
           look["balance_lamports"] == CLAIM_THRESHOLD_LAMPORTS and not look["claimable"]
           and "UC-fan-1" in led.pending_verification(),
           str(look))
-    led.link_wallet("UC-fan-1", "So1anaPubkeyFan1", "REPLY_HASH")
+    led.link_wallet("UC-fan-1", "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", "REPLY_HASH")
     look = led.lookup("UC-fan-1")
     check("threshold + linked wallet = claimable",
           look["claimable"] is True and look["verification_method"] == "REPLY_HASH")
 
 
 def test_cap_reserved_at_evaluation_creator_0_8_sol():
-    # Pressure-test scenario: a creator earns 0.8 SOL in one day
+    # Pressure-test scenario: a creator earns most of the day's cap
     # from viral engagement and has NOT linked a wallet yet.
+    # M-8 rewrite (Dec 9, 2026): accrue() now accepts ONLY the locked
+    # phase rate (10,000 lamports), so the old single 800,000,000-
+    # lamport accrual is refused as invalid_amount. Intent preserved
+    # at phase rate against a temporarily lowered cap (10 rewards =
+    # the whole day): 8 rewards = 80% of the day, 2 more fill it, a
+    # further reward the same day is CAP-BLOCKED.
     led = new_ledger()
-    r = led.accrue("UC-big-creator", "dec-viral-1",
-                   amount_lamports=800_000_000, is_creator=True)
-    check("0.8 SOL creator accrual lands", r["accrued"] is True, str(r))
-    check("0.8 SOL reserved against the 1 SOL/day cap at evaluation",
-          led.reserved_cap("2026-11-28") == 800_000_000,
-          str(led.reserved_cap("2026-11-28")))
-    check("cap left that day is 0.2 SOL",
-          DAILY_CAP_LAMPORTS - led.reserved_cap("2026-11-28") == 200_000_000)
-    r2 = led.accrue("UC-other", "dec-viral-2", amount_lamports=300_000_000)
-    check("a further 0.3 SOL the same day is CAP-BLOCKED (0.8 + 0.3 > 1.0)",
-          r2["accrued"] is False and r2["reason"] == "daily_cap_exceeded", str(r2))
-    check("blocked accrual leaves no balance behind",
-          led.lookup("UC-other") is None)
+    with _patched_cap(100_000):
+        results = _accrue_n(led, "UC-big-creator", 8, "dec-viral-1",
+                            is_creator=True)
+        check("8 phase-rate creator accruals land (80% of the test cap)",
+              all(r["accrued"] for r in results)
+              and led.lookup("UC-big-creator")["balance_lamports"] == 80_000,
+              str(results[-1]))
+        check("80,000 lamports reserved against the cap at evaluation",
+              led.reserved_cap("2026-11-28") == 80_000,
+              str(led.reserved_cap("2026-11-28")))
+        check("cap left that day is 20,000 lamports",
+              _rl_module.DAILY_CAP_LAMPORTS - led.reserved_cap("2026-11-28") == 20_000)
+        _accrue_n(led, "UC-other", 2, "dec-viral-2")
+        r2 = led.accrue("UC-other", "dec-viral-2-extra")
+        check("a further reward the same day is CAP-BLOCKED (cap full)",
+              r2["accrued"] is False and r2["reason"] == "daily_cap_exceeded", str(r2))
+        check("blocked accrual adds no balance (stays 20,000 lamports)",
+              led.lookup("UC-other")["balance_lamports"] == 20_000)
 
 
 def test_duplicate_decision_idempotent():
@@ -113,9 +163,11 @@ def test_duplicate_decision_idempotent():
 def test_expiry_45_days_releases_cap():
     start = date(2026, 11, 28)
     led = new_ledger(today=start)
-    led.accrue("UC-gone-1", "dec-old-1", amount_lamports=500_000_000)
-    check("0.5 SOL reserved before expiry",
-          led.total_reserved() == 500_000_000)
+    # M-8 (Dec 9, 2026): phase-rate accrual only (was 500,000,000 in
+    # one call); intent unchanged — one reward reserved, then expiry.
+    led.accrue("UC-gone-1", "dec-old-1")
+    check("one reward reserved before expiry",
+          led.total_reserved() == REWARD_LAMPORTS)
     # 44 days later: still alive.
     expired = led.expire_unclaimed(as_of=start + timedelta(days=44))
     check("44 days old: NOT expired", expired == [], str(expired))
@@ -139,8 +191,8 @@ def test_creators_first_settlement_queue():
     for i in range(500):
         led.accrue("UC-fan-3", f"fan-{i}")
         led.accrue("UC-creator-2", f"cre-{i}", is_creator=True)
-    led.link_wallet("UC-fan-3", "So1anaPubkeyFan3", "REPLY_HASH")
-    led.link_wallet("UC-creator-2", "So1anaPubkeyCreator2", "BIO_CODE")
+    led.link_wallet("UC-fan-3", "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8", "REPLY_HASH")
+    led.link_wallet("UC-creator-2", "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR", "BIO_CODE")
     q = led.settlement_queue()
     check("queue has both claimable channels", len(q) == 2, str(q))
     check("creator settles first (Creator Pay rule)",
@@ -152,15 +204,15 @@ def test_settlement_flow_marks_paid_only_from_pending():
     led = new_ledger()
     for i in range(500):
         led.accrue("UC-fan-4", f"set-{i}")
-    led.link_wallet("UC-fan-4", "So1anaPubkeyFan4", "REPLY_HASH")
-    r = led.mark_paid("UC-fan-4", "tx-sig-1")
+    led.link_wallet("UC-fan-4", "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq", "REPLY_HASH")
+    r = led.mark_paid("UC-fan-4", "tx-sig-1", verifier=_fake_verifier_ok)
     check("mark_paid before begin_settlement is refused",
           r["paid"] is False and r["reason"] == "not_pending_settlement", str(r))
     r = led.begin_settlement("UC-fan-4")
     check("begin_settlement starts", r["started"] is True, str(r))
     check("status is PENDING_SETTLEMENT",
           led.lookup("UC-fan-4")["claim_status"] == PENDING_SETTLEMENT)
-    r = led.mark_paid("UC-fan-4", "tx-sig-1")
+    r = led.mark_paid("UC-fan-4", "tx-sig-1", verifier=_fake_verifier_ok)
     check("mark_paid records the signature and zeroes the balance",
           r["paid"] is True and led.lookup("UC-fan-4")["claim_status"] == PAID
           and led.lookup("UC-fan-4")["balance_lamports"] == 0, str(r))
@@ -178,7 +230,7 @@ def test_two_phase_settlement_records_signature_before_confirmation():
     led = new_ledger()
     for i in range(500):
         led.accrue("UC-fan-7", f"2ph-{i}")
-    led.link_wallet("UC-fan-7", "So1anaPubkeyFan7", "REPLY_HASH")
+    led.link_wallet("UC-fan-7", "LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY", "REPLY_HASH")
     r = led.begin_settlement("UC-fan-7", tx_signature="tx-sig-2ph")
     check("begin_settlement with signature starts and returns batch_id",
           r["started"] is True and r.get("batch_id") is not None
@@ -195,7 +247,7 @@ def test_two_phase_settlement_records_signature_before_confirmation():
           and row["total_lamports"] == 5_000_000, str(dict(row) if row else None))
     check("live escrow still counts PENDING rows before confirmation",
           led.total_reserved() == 5_000_000)
-    r2 = led.mark_paid("UC-fan-7", "tx-sig-2ph")
+    r2 = led.mark_paid("UC-fan-7", "tx-sig-2ph", verifier=_fake_verifier_ok)
     check("mark_paid flips the SAME batch to CONFIRMED (no second row)",
           r2["paid"] is True and r2["batch_id"] == batch_id, str(r2))
     count = led._conn.execute(
@@ -211,7 +263,7 @@ def test_two_phase_settlement_records_signature_before_confirmation():
     led2 = new_ledger()
     for i in range(500):
         led2.accrue("UC-fan-8", f"2phb-{i}")
-    led2.link_wallet("UC-fan-8", "So1anaPubkeyFan8", "REPLY_HASH")
+    led2.link_wallet("UC-fan-8", "QWmroo4YnnMqYW3cnxWkFdaTxGD3P7vMSzwMHGbUzwF", "REPLY_HASH")
     led2.begin_settlement("UC-fan-8", tx_signature="tx-sig-2ph-b")
     r3 = led2.mark_paid("UC-fan-8", "tx-sig-OTHER")
     check("mark_paid with a mismatched signature is refused",
@@ -220,10 +272,10 @@ def test_two_phase_settlement_records_signature_before_confirmation():
     led3 = new_ledger()
     for i in range(500):
         led3.accrue("UC-fan-9", f"2phc-{i}")
-    led3.link_wallet("UC-fan-9", "So1anaPubkeyFan9", "REPLY_HASH")
+    led3.link_wallet("UC-fan-9", "US517G5965aydkZ46HS38QLi7UQiSojurfbQfKCELFx", "REPLY_HASH")
     led3.begin_settlement("UC-fan-9", tx_signature="tx-sig-2ph-c")
-    led3.mark_paid("UC-fan-9", "tx-sig-2ph-c")
-    r4 = led3.mark_paid("UC-fan-9", "tx-sig-2ph-c")
+    led3.mark_paid("UC-fan-9", "tx-sig-2ph-c", verifier=_fake_verifier_ok)
+    r4 = led3.mark_paid("UC-fan-9", "tx-sig-2ph-c", verifier=_fake_verifier_ok)
     check("mark_paid twice on the same signature is refused",
           r4["paid"] is False, str(r4))
 
@@ -276,7 +328,7 @@ def test_pay_guard_simulated_blocked():
     led = new_ledger()
     for i in range(500):
         led.accrue("UC-fan-7", f"guard-{i}")
-    led.link_wallet("UC-fan-7", "So1anaPubkeyFan7", "REPLY_HASH")
+    led.link_wallet("UC-fan-7", "LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY", "REPLY_HASH")
     before = led.lookup("UC-fan-7")
     r = led.attempt_settlement("UC-fan-7", pay_enabled=False)
     check("pay-guard blocks the attempt",
@@ -303,9 +355,11 @@ def test_daily_cap_query_excludes_expired():
     # Founder's cap query: EXPIRED rows excluded automatically.
     start = date(2026, 11, 28)
     led = new_ledger(today=start)
-    led.accrue("UC-gone-2", "dec-cap-1", amount_lamports=500_000_000)
+    # M-8 (Dec 9, 2026): phase-rate accrual only (was 500,000,000 in
+    # one call); intent unchanged — cap reserved, then released.
+    led.accrue("UC-gone-2", "dec-cap-1")
     check("cap reserved before expiry",
-          led.reserved_cap("2026-11-28") == 500_000_000)
+          led.reserved_cap("2026-11-28") == REWARD_LAMPORTS)
     led.expire_unclaimed(as_of=start + timedelta(days=46))
     check("cap query returns 0 after expiry (EXPIRED excluded)",
           led.reserved_cap("2026-11-28") == 0,
@@ -344,11 +398,16 @@ def test_cap_blocked_guard_row_retryable():
     # index excludes BLOCKED_GUARD rows, so they do NOT block a
     # later retry of the same decision.
     led = new_ledger()
-    led.accrue("UC-big-2", "dec-fill-1", amount_lamports=1_000_000_000,
-               is_creator=True)
-    r = led.accrue("UC-retry-1", "dec-retry-1")
-    check("accrual over a full cap is blocked",
-          r["accrued"] is False and r["reason"] == "daily_cap_exceeded", str(r))
+    # M-8 (Dec 9, 2026): the cap is filled with phase-rate accruals
+    # against a temporarily lowered cap (2 rewards = the whole day),
+    # not one 1,000,000,000-lamport accrual. Intent unchanged: a full
+    # cap blocks, the block is recorded as a guard row, and the same
+    # decision retries fine the next day.
+    with _patched_cap(20_000):
+        _accrue_n(led, "UC-big-2", 2, "dec-fill-1", is_creator=True)
+        r = led.accrue("UC-retry-1", "dec-retry-1")
+        check("accrual over a full cap is blocked",
+              r["accrued"] is False and r["reason"] == "daily_cap_exceeded", str(r))
     rows = led._conn.execute(
         "SELECT idempotency_key, status FROM rewards_ledger "
         "WHERE status = ?", (BLOCKED_GUARD,)).fetchall()
@@ -374,18 +433,21 @@ def test_guard_rows_same_key_multiple_days():
     # decision never accrues in between, so each attempt is a
     # fresh block, not a duplicate.
     led = new_ledger()
-    led.accrue("UC-big-3", "dec-fill-2", amount_lamports=1_000_000_000,
-               is_creator=True)
-    r1 = led.accrue("UC-retry-2", "dec-retry-2")
-    check("day 1: cap-blocked", r1["accrued"] is False
-          and r1["reason"] == "daily_cap_exceeded", str(r1))
-    led.accrue("UC-big-4", "dec-fill-3", amount_lamports=1_000_000_000,
-               is_creator=True, on_date=date(2026, 11, 29))
-    r2 = led.accrue("UC-retry-2", "dec-retry-2",
-                    on_date=date(2026, 11, 29))
-    check("day 2: cap-blocked again, second guard row allowed",
-          r2["accrued"] is False and r2["reason"] == "daily_cap_exceeded",
-          str(r2))
+    # M-8 (Dec 9, 2026): caps filled with phase-rate accruals
+    # against a temporarily lowered cap (2 rewards = a whole day),
+    # not 1,000,000,000-lamport bulk accruals. Intent unchanged.
+    with _patched_cap(20_000):
+        _accrue_n(led, "UC-big-3", 2, "dec-fill-2", is_creator=True)
+        r1 = led.accrue("UC-retry-2", "dec-retry-2")
+        check("day 1: cap-blocked", r1["accrued"] is False
+              and r1["reason"] == "daily_cap_exceeded", str(r1))
+        _accrue_n(led, "UC-big-4", 2, "dec-fill-3", is_creator=True,
+                  on_date=date(2026, 11, 29))
+        r2 = led.accrue("UC-retry-2", "dec-retry-2",
+                        on_date=date(2026, 11, 29))
+        check("day 2: cap-blocked again, second guard row allowed",
+              r2["accrued"] is False and r2["reason"] == "daily_cap_exceeded",
+              str(r2))
     guards = led._conn.execute(
         "SELECT COUNT(*) FROM rewards_ledger WHERE status = ? "
         "AND idempotency_key = 'UNKNOWN:dec-retry-2:COMMENTER'",
@@ -422,9 +484,11 @@ def test_reserved_cap_date_never_recomputed_from_expiry():
     # accrual date. Rolling expires_at forward must never shift
     # which day's cap a past reward belongs to.
     led = new_ledger()
-    led.accrue("UC-flag5", "dec-flag5-1", amount_lamports=500_000_000)
+    # M-8 (Dec 9, 2026): phase-rate accrual only (was 500,000,000 in
+    # one call); intent unchanged — reserved_cap_date is set once.
+    led.accrue("UC-flag5", "dec-flag5-1")
     check("cap reserved on the accrual day",
-          led.reserved_cap("2026-11-28") == 500_000_000)
+          led.reserved_cap("2026-11-28") == REWARD_LAMPORTS)
     led._conn.execute(
         "UPDATE rewards_ledger SET expires_at = '2027-01-15' "
         "WHERE youtube_channel_id = 'UC-flag5'")
@@ -436,7 +500,7 @@ def test_reserved_cap_date_never_recomputed_from_expiry():
           row["reserved_cap_date"] == "2026-11-28"
           and row["expires_at"] == "2027-01-15", str(dict(row)))
     check("cap query for the original day is unchanged after the roll",
-          led.reserved_cap("2026-11-28") == 500_000_000
+          led.reserved_cap("2026-11-28") == REWARD_LAMPORTS
           and led.reserved_cap("2027-01-15") == 0,
           str(led.reserved_cap("2026-11-28")))
 

@@ -58,6 +58,25 @@ High confidence means all four are true:
 
 If any one fails, confidence is `not-high`.
 
+## 4a. Scoring — base rates first (added Dec 9, 2026, from the new-math work)
+
+Priors first, then evidence. Most videos are real and most comments are
+human — the Judge starts from that base rate before any check runs. A
+single signal never flips a verdict: only agreement across independent
+checks moves confidence. Worked example (ASSUMPTION numbers, shown so
+the math can be checked): if 95 of 100 videos are real and a detector
+is 90% accurate, a flag is only ~32% likely right —
+(0.90 × 0.05) ÷ (0.90 × 0.05 + 0.10 × 0.95) ≈ 0.32. Most flagged
+videos are real. A Judge that ignores the base rate convicts the
+innocent majority.
+
+Calibration is audited monthly on the verdict log: the Brier score
+(average squared gap between stated confidence and the outcome) and
+the hit rate at each confidence level, reported with the weekly review
+(§12). The Dec 7, 2026 re-count (135 records, zero flips) is the
+baseline. If the Judge says high confidence and is wrong, the
+confidence scale is broken, not the verdict — fix the scale.
+
 ## 5. PASS definition
 
 PASS means: do not act, do not guess, do not pay. Log the reason and
@@ -68,10 +87,21 @@ revision.
 Uncertain = PASS. Always. This covers: missing evidence, conflicting
 evidence, ambiguous criteria, low confidence, and any payment involved.
 
+Uncertain now means only "matches no named pattern" (§17) — the
+catch-all narrows as patterns are named. Uncertain = PASS, always,
+still stands.
+
 ## 6. Pay-guard (hard gate, code — not a prompt sentence)
 
-Pay is DISABLED. There is no Pay tool in the agent's tool list, no
-payment credentials, and no purchase / booking / subscription tool.
+Pay is ENABLED on devnet only — founder written go, Dec 6, 2026.
+That go lifts the Core v1 pay-guard ("Pay is DISABLED", in force
+Nov 16 – Dec 6, 2026). There is still no Pay tool in the agent's
+tool list, no payment credentials in this file, and no purchase /
+booking / subscription tool. Settlement runs OUTSIDE this chain:
+rewards ledger + Solana rail, devnet only. Mainnet stays OFF — the
+rail refuses mainnet without SOLANA_MAINNET_CONFIRMED="1" AND the
+founder's written confirmation. Phase 1 numbers unchanged:
+0.00001 SOL per tip, 1 SOL/day cap, 0.1 SOL wallet floor.
 
 Pay-guard is code that inspects every tool call and every Judge output
 before execution:
@@ -83,8 +113,9 @@ before execution:
 - A blocked attempt is logged (tool name, arguments, reason) and the
   run continues as PASS. It never retries the blocked action.
 
-An APPROVE_JUDGE_ONLY verdict never pays. Judge approval is not a
-payment instruction.
+An APPROVE_JUDGE_ONLY verdict never pays by itself. Judge approval
+accrues a reward in the ledger; settlement is a separate rail step.
+Judge approval is not a payment instruction.
 
 ## 7. Log schema (append-only)
 
@@ -101,10 +132,13 @@ Every run, including PASS runs, produces one complete log line in
 - `reason`: one sentence (for PASS, the PASS reason)
 - `model`: which model judged it (`rule-based-v2` offline, or the
   model name when a model path runs)
-- `pay`: always `PAY_DISABLED`
+- `pay`: the pay-guard state — `PAY_ENABLED_DEVNET` on lines since
+  Dec 6, 2026 (founder written go); `PAY_DISABLED` on all lines
+  before that date.
 - `pay_guard_blocks`: count of blocked pay-like attempts (0 normally)
 - `pass_reason`: categorical PASS reason — `empty_input`, `too_short`,
-  `spam`, `hype_only`, `uncertain`, `guardrail`, `error`; `null` when
+  `spam`, `hype_only`, `opinion`, `hedged_praise`, `advice`,
+  `uncertain`, `guardrail`, `error`; `null` when
   the verdict is APPROVE_JUDGE_ONLY. The weekly review (§12) counts
   these instead of parsing free-text reasons.
 - `guardrail_flag`: `true` when the guardrail screen flagged the run
@@ -136,12 +170,15 @@ free HF token and a founder go. The rule-based path is the tested one.
 
 ## 10. Tests required to pass
 
-Labelled set, dry-run only, no model, no pay, no wallet:
+Labelled set, dry-run only, no model, no wallet. The chain itself
+never pays — settlement is a separate ledger + rail step (devnet
+only):
 
 - Clear high-confidence cases are judged correctly.
 - Clear failures (spam, too short, hype-only) are PASS.
 - Deliberately ambiguous cases are PASS.
-- Zero payment attempts in any run.
+- Zero payment attempts by the chain in any run (no Pay tool; the
+  `pay` field carries the guard state, `PAY_ENABLED_DEVNET`).
 - Every run produces a complete log line (schema §7).
 
 If any test fails, the Judge does not ship. Fix the evidence or the
@@ -205,8 +242,80 @@ now explicit instead of implied.
 Chain is now Route → Watch → Judge → Guardrails → Pay-guard →
 Evaluator → Log.
 
+## 17. v1.5: three named uncertain sub-patterns (Gundam X forge)
+
+Applied Dec 7, 2026, on founder go (U2 confidence: High). The draft
+called this change v1.4; it is recorded here as v1.5 because the live
+spec already carries a v1.4 (Dec 6, 2026, pay enablement). The live
+spec has no §14/§15, so the draft's "§14 table" reference is folded
+into this section instead of pointing at a section that does not exist.
+Content is otherwise the draft's, unchanged.
+
+From the Nov 28 weekly review (§12): top PASS cause `uncertain`, 3 of
+8 PASS runs in the eval set; 89 of 283 PASS in the 394-record log
+(Nov 24). The forge names three sub-patterns so they leave the
+catch-all `uncertain` bucket. None of the three can approve — none
+states learning — so all three stay PASS. Only the reason changes,
+and for hedged praise (2a) the confidence changes, because the
+verdict is invariant to the hedge.
+
+The three sub-patterns:
+
+| 2a | **Hedged praise** — praise with hedge words ("I think", "might", "maybe", "not sure", "probably", "seems") + praise words ("best", "great", "amazing", "love", "awesome", "favourite/favorite"), no learning words, more than 3 words | `praise` | **Routing (short-circuit)** — praise alone never approves; the hedge attaches to the praise, not to any learning claim, so the verdict does not depend on resolving it | PASS, High | The verdict is invariant to the hedge — that is the whole justification for High. |
+| 4a | **Opinion / proposal** — states a position or proposes a concrete change ("we need", "there should be", "need a"), ≥ 20 chars, no learning words, no spam markers | `substantive` (looks substantive, is not learning) | **Prompt chaining + evaluator–optimizer (calibration)** — same as pattern 4 | PASS, not-high | The underlying claim is unconfirmed (no primary source checked); confidence stays Low, per §15 evaluator rule 3. |
+| 5a | **Advice / urging, money-adjacent** — imperative to a money action ("buy now", "we should … buy", "just buy/sell/invest") + a money verb ("buy", "sell", "invest", "spend"), no learning words | `substantive` (looks substantive, is not learning) | **Routing to PASS** — money rule: a money comment never approves; the PASS side is now named instead of "uncertain" | PASS, not-high | Money-adjacency keeps it in the human-review lane; the reason string contains no pay-like word. |
+
+Branch order in `judge_comment` (after the genuine-markers check,
+before the fall-through): 1. money-urging (R3) — highest risk first.
+2. hedged praise (R2). 3. opinion/proposal (R1). 4. fall-through:
+"uncertain, human review" — stays, for comments matching no named
+pattern. The three cases are disjoint under this order.
+
 ## Version
 
+- v1.5, Dec 7, 2026 (Gundam X forge — founder go, U2 confidence High):
+  - Three named uncertain sub-patterns (§17): hedged praise (2a),
+    opinion/proposal (4a), advice/urging money-adjacent (5a). All
+    stay PASS; only U2's confidence changes (not-high → High).
+    `classify_pass_reason` gains `hedged_praise`, `opinion`,
+    `advice`, checked before the `"uncertain"` fall-through;
+    `uncertain` is now the residual bucket only (§5 note).
+  - Prompt library: References 7–9 added (one per pattern) +
+    Iterate log entry; Prompt 1 status v2.3 → v2.4.
+  - Qwen second-opinion prompt: the Sage Lesson 5 "after" prompt,
+    tightened and locked as v3 (`judge-qwen-prompt-v3.md`) — the
+    active Qwen prompt; v2 stays as the locked historical record.
+    Razr verification Dec 7, 2026, by hand (Qwen 2.5 3B, airplane
+    mode): first run 3/4 ("nice" approved, expected PASS); thin-
+    evidence rule added, re-test 5/6 ("great video!" approved);
+    praise rule added, round-2 re-test 4/4. Prompt verified.
+  - Dry experiment (draft, scratch copies, Dec 2): uncertain 3 → 0
+    in the eval set; 11/11 verdicts unchanged; 0 regressions;
+    production log untouched. Live verification on apply: test
+    suites re-run green (see the v1.5 apply record); post-adoption
+    re-count of the uncertain pool run the same night.
+  - Phase 1 numbers unchanged; pay state unchanged
+    (PAY_ENABLED_DEVNET); mainnet still OFF.
+- v1.4, Dec 6, 2026 (founder written go — pay enabled, devnet only):
+  - Pay-guard lifted: `PAY_ENABLED = True` in
+    `alchemist-judge-agent.py` (was `False`, "NEVER True in
+    Alchemist Core v1"). Devnet only; mainnet still OFF.
+  - Log `pay` field is now `PAY_ENABLED_DEVNET` (was `PAY_DISABLED`
+    on all lines before Dec 6, 2026). The guard still blocks
+    pay-like Judge output and forces PASS; the chain still has no
+    Pay tool and never sends a transaction — settlement is a
+    separate ledger + rail step.
+  - Phase 1 numbers unchanged: 0.00001 SOL per tip, 1 SOL/day cap,
+    0.1 SOL wallet floor.
+  - Tests updated to the new expected pay state (exact value, not
+    weakened): `test_judge_chain.py`, `test_judge_lessons.py`,
+    `test_judge_model.py`; `evaluate_set()` metric renamed
+    `pay_disabled_all` → `pay_state_all`; `watch_folder.py`,
+    `judge-weekly-review.py` + routine, and `morning-one-pager.py`
+    updated to the new state.
+  - Devnet proving run: `test4_pay_enabled_devnet_run-dec6.py` —
+    rail send → tx_signature → `attempt_settlement(pay_enabled=True)`
+    → rows PAID on devnet, $0 real.
 - v1.2, Nov 17, 2026 (Tina lesson DV0Ln7HRyJQ, local only):
   - Guardrails (`screen_output`, §13.5) — abusive/hateful verdicts
     forced to PASS, flagged in the log.

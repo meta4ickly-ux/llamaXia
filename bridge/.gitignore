@@ -3,3 +3,13 @@
 # are never committed).
 # Test 3 harness state: devnet payer keypair + in-flight records.
 .tmp/
+# Pen-test Dec 9, 2026 (L-9): decision logs, ledger DBs (incl. WAL
+# sidecars), and the spend file must never reach the public repo.
+# Do NOT push or re-sync the public repo — that is the founder's call.
+*.jsonl
+*.db
+*.db-wal
+*.db-shm
+spend_solana.json
+spend*.json
+watch_folder_seen.json

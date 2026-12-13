@@ -3,8 +3,9 @@
 Solana rail — Coinbase on/off-ramp — REAL devnet implementation.
 
 Status 2026-11-05 (this file): the rail code is LIVE on DEVNET and
-READY, mainnet is OFF. Bridge `pay_comment()` in bridge.py is still
-PAY_DISABLED — the bridge does not call this file yet.
+READY, mainnet is OFF. Bridge `pay_comment()` in bridge.py is not
+the pay path — it logs PAY_DEFERRED_TO_LEDGER_RAIL; settlement
+runs through the rewards ledger + this rail (devnet only).
 
 The rail, in plain language:
   - Solana is the chain tips move on. The tip jar already uses
@@ -122,6 +123,8 @@ import json
 import os
 import sys
 from datetime import datetime, timezone
+
+from integrity import append_signed_jsonl
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(BASE_DIR, "decisions.jsonl")
@@ -281,36 +284,77 @@ def rail_config():
 
 
 def log_decision(record):
+    """Append one rail log line, HMAC-chained (pen-test Dec 9, M-9).
+
+    Same chain as the Judge log (integrity.py); key from env
+    LLAMAXIA_HMAC_KEY only. Unsigned when no key is set.
+    """
     record = {"ts": now_iso(), **record}
-    with open(LOG_PATH, "a") as f:
-        f.write(json.dumps(record) + "\n")
-    return record
+    return append_signed_jsonl(LOG_PATH, record)
 
 
 def load_spend():
     """Spend ledger: {date: {"total": lamports, "departments": {slug: lamports}}}.
-    Migrates the old flat format {date: lamports} on read."""
+    Migrates the old flat format {date: lamports} on read.
+
+    Pen-test Dec 9, 2026 (L-8): FAIL CLOSED on a corrupt spend
+    file — a corrupt/tampered file raises ValueError instead of
+    silently returning {} (which would reset both caps to zero).
+    A missing file still means no spend yet.
+    """
     if not os.path.exists(SPEND_PATH):
         return {}
     try:
-        raw = json.load(open(SPEND_PATH))
-    except Exception:
-        return {}
+        with open(SPEND_PATH) as f:
+            raw = json.load(f)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(
+            f"spend file corrupt or unreadable ({SPEND_PATH}): {exc}. "
+            "Refusing to reset caps to zero — reconcile the file by hand."
+        ) from exc
+    if not isinstance(raw, dict):
+        raise ValueError(
+            f"spend file corrupt ({SPEND_PATH}): top level is not an object. "
+            "Refusing to reset caps to zero — reconcile the file by hand.")
     spend = {}
     for date, entry in raw.items():
         if isinstance(entry, int):
             spend[date] = {"total": entry, "departments": {}}
         elif isinstance(entry, dict):
-            spend[date] = {
-                "total": int(entry.get("total", 0)),
-                "departments": {k: int(v) for k, v in entry.get("departments", {}).items()},
-            }
+            try:
+                spend[date] = {
+                    "total": int(entry.get("total", 0)),
+                    "departments": {k: int(v) for k, v in entry.get("departments", {}).items()},
+                }
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"spend file corrupt ({SPEND_PATH}): bad entry for {date}: {exc}. "
+                    "Refusing to reset caps to zero."
+                ) from exc
+        else:
+            raise ValueError(
+                f"spend file corrupt ({SPEND_PATH}): bad entry for {date}. "
+                "Refusing to reset caps to zero.")
     return spend
 
 
 def save_spend(spend):
-    with open(SPEND_PATH, "w") as f:
-        json.dump(spend, f, indent=2)
+    # Pen-test Dec 9, 2026 (L-8): spend file is 0600 on creation
+    # and on every rewrite (an existing wider-mode file is tightened).
+    fd = os.open(SPEND_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(spend, f, indent=2)
+    except BaseException:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        raise
+    try:
+        os.chmod(SPEND_PATH, 0o600)
+    except OSError:
+        pass
 
 
 def spent_today_lamports(department=None):
@@ -336,7 +380,12 @@ def record_spend(lamports, department=None):
 def check_cap(amount_lamports, cfg, department=None):
     """Hard caps: department cap first, then the global daily cap.
     A payment is refused if it would pass either one. Returns (ok, reason).
-    Unknown department or a 0-cap department refuses with its own reason."""
+    Unknown department or a 0-cap department refuses with its own reason.
+    Pen-test Dec 9, 2026 (H-7): a non-positive amount is refused here
+    too — check_cap is an upper-bound check only, so a negative amount
+    would otherwise pass it."""
+    if amount_lamports <= 0:
+        return False, "invalid_amount"
     if department is not None:
         info = department_info(department)
         if info is None:
@@ -435,7 +484,18 @@ def payer_keypair_from_env():
 
 
 async def send_sol_async(payer, to_address, lamports, cfg, comment_id="", department=None):
-    """Build, sign, submit and confirm a SOL transfer. Returns a record."""
+    """Build, sign, submit and confirm a SOL transfer. Returns a record.
+
+    Pen-test Dec 9, 2026 (H-7): the amount is pinned to the active
+    phase rate — any other amount raises before a tx is built.
+    (M-4): spend is recorded ONLY on a confirmed tx (tx_ok), and
+    with the department, so department caps actually deplete.
+    """
+    phase_amount = PHASES[ACTIVE_PHASE - 1]["amount_lamports"]
+    if int(lamports) != phase_amount or int(lamports) <= 0:
+        raise ValueError(
+            f"amount not pinned to Phase {ACTIVE_PHASE} rate: "
+            f"{lamports} lamports != {phase_amount}")
     from solders.pubkey import Pubkey
     from solders.system_program import TransferParams, transfer
     from solders.transaction import VersionedTransaction
@@ -491,9 +551,13 @@ async def send_sol_async(payer, to_address, lamports, cfg, comment_id="", depart
         "note": ("Devnet test money ($0) — NOT mainnet." if cfg["network"] == "devnet" else "MAINNET — real SOL.")
                 + ("" if tx_ok else " WARNING: post-send fetch unverified "
                    "(tx not indexed yet or meta.err set) — check the "
-                   "explorer link; spend was still recorded."),
+                   "explorer link; NO spend was recorded for this tx."),
     })
-    record_spend(lamports)
+    # M-4: record spend only on a confirmed tx, with the department.
+    # An unconfirmed/failed tx records no spend — department caps
+    # deplete only on real sends.
+    if tx_ok:
+        record_spend(lamports, department)
     return record
 
 
@@ -531,6 +595,20 @@ def send_tip(amount_sol, recipient_address, comment_id="", department=None):
                     "mainnet in writing. No tx sent.",
         })
     lamports = int(round(float(amount_sol) * LAMPORTS_PER_SOL))
+    # Pen-test Dec 9, 2026 (H-7): the rail amount is PINNED to the
+    # active phase rate (Phase 1: 10,000 lamports). Any other amount
+    # — 0.5 SOL, a negative amount, anything != the phase rate —
+    # is refused here, before any cap check, key load, or send.
+    phase_amount = PHASES[ACTIVE_PHASE - 1]["amount_lamports"]
+    if lamports <= 0 or lamports != phase_amount:
+        return log_decision({
+            **base, "decision": "SOLANA_AMOUNT_REJECTED",
+            "amount_lamports": lamports,
+            "phase_amount_lamports": phase_amount,
+            "note": f"Amount refused: {lamports} lamports is not the "
+                    f"Phase {ACTIVE_PHASE} rate ({phase_amount} lamports). "
+                    "No tx sent, no spend recorded.",
+        })
     ok, reason = check_cap(lamports, cfg, dept)
     if not ok:
         return log_decision({

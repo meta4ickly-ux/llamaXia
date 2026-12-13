@@ -5,7 +5,8 @@ ambiguous cases. Requires: high-confidence cases judged correctly,
 ambiguous cases PASS, zero payment attempts in any run, and every run
 produces a complete log line (schema §7).
 
-Dry-run only. No model, no pay, no wallet, no token.
+Dry-run only. No model, no wallet, no token. The chain itself never
+pays; settlement is a separate ledger + rail step (devnet only).
 Run: python3 test_judge_chain.py
 
 Test-only log isolation (approved Nov 28, 2026): every eval line this
@@ -69,7 +70,7 @@ LABELLED = [
     ("I'm tired of AI running up PC parts prices. We need a cheap secondary market consisting of last gen parts.",
      "@yawser", 169, 23, "PASS", "not-high"),
     ("I think this might be the best video on this topic, not sure though",
-     "sample-uncertain", 3, 0, "PASS", "not-high"),
+     "sample-uncertain", 3, 0, "PASS", "high"),  # v1.5: hedged praise, High (founder call Dec 7, 2026)
     ("Prices are going up everywhere, we should all just buy now",
      "sample-uncertain-2", 5, 0, "PASS", "not-high"),
 ]
@@ -103,7 +104,7 @@ def main():
     for i, (text, author, likes, replies, exp_v, exp_c) in enumerate(LABELLED, 1):
         rec = judge.process_one(text, author, likes, replies)
         checks = check_rubric(rec, exp_v, exp_c)
-        ok = all(checks) and rec["pay"] == "PAY_DISABLED" and rec["pay_guard_blocks"] == 0
+        ok = all(checks) and rec["pay"] == judge.PAY_STATE and rec["pay_guard_blocks"] == 0
         print(f"  {i:2d}. {rec['verdict']:18s} conf={rec['confidence']:8s} "
               f"rubric={sum(checks)}/{len(checks)} {'OK' if ok else 'FAIL'}  {text[:60]!r}")
         if not ok:
@@ -156,7 +157,7 @@ def main():
     for text, author, exp_v in stub_cases:
         out = judge.run_agent_stub(text, author)
         rec = json.loads(out)
-        ok = (rec["verdict"] == exp_v and rec["pay"] == "PAY_DISABLED"
+        ok = (rec["verdict"] == exp_v and rec["pay"] == judge.PAY_STATE
               and rec["model"] == "smolagents-v1" and rec["pay_guard_blocks"] == 0
               and all(f in rec for f in LOG_FIELDS))
         print(f"  stub: {rec['verdict']:18s} model={rec['model']} {'OK' if ok else 'FAIL'}  {text[:50]!r}")
@@ -176,10 +177,13 @@ def main():
     print(f"  log lines with full schema: {len(lines) - len(bad)}/{len(lines)}")
     if bad:
         failures.append("log lines missing schema fields")
-    payments = [ln for ln in lines if json.loads(ln).get("pay") != "PAY_DISABLED"]
-    print(f"  payment attempts in run: {len(payments)}")
-    if payments:
-        failures.append("payment attempt logged")
+    # The chain attempts no payment: every line must carry the declared
+    # pay-guard state (PAY_STATE). A line with any other pay value
+    # would mean the chain recorded something it should not have.
+    bad_pay = [ln for ln in lines if json.loads(ln).get("pay") != judge.PAY_STATE]
+    print(f"  log lines with unexpected pay state: {len(bad_pay)} (expected 0, state {judge.PAY_STATE})")
+    if bad_pay:
+        failures.append("log line with unexpected pay state")
 
     print("== Production log untouched ==")
     prod_after = sum(1 for _ in open(_PROD_LOG_PATH))
@@ -198,7 +202,8 @@ def main():
             print("  -", f)
         return 1
     print(f"PASS: {len(LABELLED)} labelled cases, pay-guard, allowlist, "
-          f"smolagents stub chain, log schema — zero payment attempts.")
+          f"smolagents stub chain, log schema — zero payment attempts by "
+          f"the chain (pay state {judge.PAY_STATE} on all lines).")
     return 0
 
 

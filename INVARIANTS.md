@@ -53,9 +53,18 @@ Publish: HOLD. Pay: OFF. $0 real money moved by this repo.
   *tested*, not *proven* safe; dependency CVE/outdated checks
   need a feed and stay an explicit open gap until receipted.
 
+- **I13 — Exact legal/money text never shrinks.** Compression
+  (token diet) applies only to non-exact spans. Money amounts,
+  rates, invoice/contract/account numbers, money/legal dates, and
+  legal-clause sentences are segmented out before compression,
+  reinserted verbatim, and verified by SHA-256 manifest; any
+  altered/dropped span refuses the output. One wrong invoice or
+  contract number outweighs any token saving — exact text is the
+  trust core, compression is the wrapper around it.
+
 ## Enforcement today (honest level: tested, not proven)
 
-- Gates and test suites in this repo exercise examples of I1–I11;
+- Gates and test suites in this repo exercise examples of I1–I13;
   they do not prove them for all inputs.
 - Property tests (stdlib fuzz seeds / hypothesis-style) for the pay
   guard, points ledger, and MemPalace adapter are the next step —

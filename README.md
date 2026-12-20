@@ -44,3 +44,26 @@ Tina Huang — ex-Meta data scientist, YouTuber, founder of Lonely Octopus. Mott
 ## Ownership
 
 All rights reserved. Created by meta4ickly-ux.
+
+## Status, ENDS, and house rules
+
+Publish: HOLD. Pay: OFF. Nothing in this repo authorizes publishing,
+payments, payouts, purchases, or spending; each of those needs the
+owner's exact, per-surface go.
+
+- **Creators first.** Creators keep their name, credit, and ownership.
+  Credit is recorded before any distribution.
+- **Receipts before claims.** Every claim here points to a commit, a
+  test run, a dated log entry, or a linked public artifact.
+  No receipt, no claim.
+- **Dual cannon (Twin Cannon):** Jev = evil/build lane, Pikachu =
+  good/counter-check lane, Jem = pilot and only verdict. Jev builds;
+  Pikachu independently re-reads the same receipts. Both cannons must
+  state the same facts, the same holds, and the same next step before
+  anything moves. If they disagree, everything holds — publish HOLD,
+  Pay OFF — until Jem decides. Neither cannon is Judge/Pay.
+- Current state: see `STATUS.md`. End states required before any
+  public move: see `ENDS.md`. MemPalace new-version plan (plan only,
+  no migration run): see `docs/MEMPALACE-VNEXT.md`.
+- No secrets, private, family, or financial information belongs in
+  this repository.

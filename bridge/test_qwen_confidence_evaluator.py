@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """Tests for the Qwen confidence evaluator (reflection second pass).
 
 Verifies, using Qwen's ACTUAL v2 outputs from

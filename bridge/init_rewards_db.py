@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """Create (or open) the llamaXia rewards ledger database.
 
 Usage:

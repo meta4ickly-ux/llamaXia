@@ -43,7 +43,7 @@ Tina Huang — ex-Meta data scientist, YouTuber, founder of Lonely Octopus. Mott
 
 ## Ownership
 
-All rights reserved. Created by meta4ickly-ux.
+All rights reserved. Copyright (c) 2026 Jose Marquez / Nox Agency / llamaXia. NOXELS(TM) sealed — see LICENSE and OWNERSHIP.md.
 
 ## Status, ENDS, and house rules
 

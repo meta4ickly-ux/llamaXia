@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """Step 2 watch/tipping simulator. Simulator only: no wallet, monitoring, or transfers.
 Pay OFF. Devnet first if ever activated by pilot verdict."""
 from dataclasses import dataclass, field

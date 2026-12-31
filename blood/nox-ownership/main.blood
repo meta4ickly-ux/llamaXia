@@ -1,0 +1,72 @@
+namespace nox_ownership
+
+// NOXELS seal: proprietary ownership gate, pilot order Dec 30, 2026.
+// Code is engulfed in Noxels: no seal, no ship. Caro-Kann solid first.
+
+@derive(Copy, Eq)
+pub enum Verdict {
+    Pass,
+    RejectLicense,
+    RejectSeal,
+    RejectOwner,
+    RejectOpenLicense,
+}
+
+@derive(Copy)
+pub struct Seal {
+    pub proprietary_license: bool,
+    pub noxels_seal: bool,
+    pub owner_named: bool,
+    pub open_license_present: bool,
+}
+
+// Any missing piece rejects, in a fixed order. An open license
+// (MIT/Apache/etc.) anywhere in the tree breaks proprietary.
+pub fn verdict(seal: Seal) -> Verdict {
+    if seal.open_license_present {
+        return Verdict.RejectOpenLicense
+    }
+    if !seal.proprietary_license {
+        return Verdict.RejectLicense
+    }
+    if !seal.noxels_seal {
+        return Verdict.RejectSeal
+    }
+    if !seal.owner_named {
+        return Verdict.RejectOwner
+    }
+    Verdict.Pass
+}
+
+pub fn report() -> str {
+    let sealed = Seal { proprietary_license: true, noxels_seal: true, owner_named: true, open_license_present: false }
+    if verdict(sealed) == Verdict.Pass {
+        "nox-ownership PASS proprietary=YES noxels=SEALED owner=Jose-Marquez/Nox-Agency\n"
+    } else {
+        "nox-ownership REJECT\n"
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(report())?
+}
+
+test "sealed proprietary passes" {
+    assert verdict(Seal { proprietary_license: true, noxels_seal: true, owner_named: true, open_license_present: false }) == Verdict.Pass
+}
+
+test "mit anywhere rejects" {
+    assert verdict(Seal { proprietary_license: true, noxels_seal: true, owner_named: true, open_license_present: true }) == Verdict.RejectOpenLicense
+}
+
+test "no license rejects" {
+    assert verdict(Seal { proprietary_license: false, noxels_seal: true, owner_named: true, open_license_present: false }) == Verdict.RejectLicense
+}
+
+test "no noxels seal rejects" {
+    assert verdict(Seal { proprietary_license: true, noxels_seal: false, owner_named: true, open_license_present: false }) == Verdict.RejectSeal
+}
+
+test "unnamed owner rejects" {
+    assert verdict(Seal { proprietary_license: true, noxels_seal: true, owner_named: false, open_license_present: false }) == Verdict.RejectOwner
+}

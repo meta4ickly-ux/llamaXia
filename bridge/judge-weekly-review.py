@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """Judge weekly review — judge-spec.md §12, run from a STORED routine.
 
 Lesson 4 (Alchemist, Nov 28, 2026): Tina Huang, "My Full Claude

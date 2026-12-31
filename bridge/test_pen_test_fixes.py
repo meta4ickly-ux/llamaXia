@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """Tests for the Dec 9, 2026 pen-test bridge fixes (H-7, M-4–M-10,
 L-5–L-9). Mocks/fakes only — no live network, no wallet, no SOL moved.
 

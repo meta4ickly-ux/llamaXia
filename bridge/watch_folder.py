@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """llamaXia Judge — watch_folder.py (Alchemist, Lesson 3, Nov 28, 2026).
 
 Study: Tina Huang, "Claude Cowork Fundamentals In 22 Minutes"

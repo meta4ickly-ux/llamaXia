@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """judge_log_sql.py — Rogue lesson 1 (Tina Huang, "How I learned SQL from
 Scratch in 11 Days", vaD3ZFFNwhM).
 

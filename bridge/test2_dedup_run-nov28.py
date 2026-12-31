@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """llamaXia Test 2 — duplicate handling on Xander's patterns, Nov 28, 2026.
 
 Simulated tips in the bridge only. Pay disabled, mainnet off,

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """Unit tests for stale_scan.py — no network, no credentials, no trading."""
 import importlib.util
 import os

@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """Tests for the Alchemist lesson implementations (Nov 16, 2026).
 
 Covers, all offline, no model, no wallet (the chain itself never

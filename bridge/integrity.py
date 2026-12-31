@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """llamaXia integrity — HMAC chain for ledger rows and JSONL log lines.
 
 Pen-test Dec 9, 2026 (M-6 / M-9): the rewards ledger and the JSONL

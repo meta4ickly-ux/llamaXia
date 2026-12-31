@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """Judge keyword-hole regression tests — pen-test sweep Dec 11, 2026.
 
 Dec 9 finding M-10, confirmed live Dec 11: judge_comment() approved

@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """Judge model-path test — judge-spec.md §10, run against a real HF model.
 
 Runs the same 11 labelled cases as test_judge_chain.py through the

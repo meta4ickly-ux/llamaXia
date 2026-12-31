@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """
 stale-market-scanner — read-only lag watcher. NO TRADING, NO ORDERS, NO PURCHASES.
 

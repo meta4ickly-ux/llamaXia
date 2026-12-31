@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """Tests for rewards_ledger.py — SQLite-backed off-chain accrual,
 threshold, cap reservation at evaluation, 45-day expiry,
 creator-first queue, pay-guard SIMULATED_BLOCKED, and the founder's

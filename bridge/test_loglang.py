@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """Noxcript tests — run: python3 test_loglang.py
 
 Checks, all with the throwaway demo key `noxcript-demo-2026`

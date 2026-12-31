@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 import unittest,sys,pathlib
 sys.path.insert(0,str(pathlib.Path(__file__).parents[1]))
 from step2.simulator import *

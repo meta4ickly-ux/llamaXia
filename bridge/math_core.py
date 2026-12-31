@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """
 llamaXia math_core — ALL the study math in ONE file.
 Nov 9, 2026 — from the 3Blue1Brown cross-entropy / e^x / rotation study.

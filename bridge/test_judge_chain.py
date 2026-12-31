@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """Judge chain tests — judge-spec.md §10.
 
 Labelled set: clear high-confidence cases, clear failures, deliberately

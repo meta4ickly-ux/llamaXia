@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """Unit tests for the Kalshi cash-out scaffold. No network, no credentials.
 
 Run: python3 -m pytest test_cashout.py -q   (or: python3 test_cashout.py)

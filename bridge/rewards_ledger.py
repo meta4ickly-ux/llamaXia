@@ -1,3 +1,4 @@
+# NOXELS(TM) SEALED — Copyright (c) 2026 Jose Marquez / Nox Agency. Proprietary, all rights reserved. See LICENSE.
 """llamaXia Rewards Ledger — off-chain accrual for Judge APPROVE rewards.
 
 SQLite-backed, Nov 28, 2026. Replaces the earlier JSON store; the

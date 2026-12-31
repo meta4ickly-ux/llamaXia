@@ -25,6 +25,7 @@ import base64
 import json
 import os
 import time
+from urllib.parse import urlparse
 
 import requests
 from cryptography.hazmat.primitives import hashes, serialization
@@ -36,6 +37,23 @@ DEMO_BASE = "https://demo-api.kalshi.co/trade-api/v2"
 # Override with KALSHI_BASE_URL if that host is the one in use.
 
 DEFAULT_TIMEOUT = 15
+# ZD-033: base-URL allowlist. Demo env can never reach a prod host and
+# vice versa; prod additionally requires KALSHI_LIVE_TRADING=1. https only.
+_DEMO_HOSTS={"demo-api.kalshi.co"}
+_PROD_HOSTS={"api.elections.kalshi.com","external-api.kalshi.com"}
+def validate_base_url(base_url, env):
+    u=urlparse(base_url)
+    if u.scheme!="https" or u.username or u.password or u.query or u.fragment or u.port not in (None,443) or u.path.rstrip("/")!="/trade-api/v2":
+        raise ValueError(f"HOLD: Kalshi base URL not allowlisted: {base_url!r}")
+    host=(u.hostname or "").lower()
+    if host in _DEMO_HOSTS:
+        if env!="demo": raise ValueError("HOLD: demo Kalshi host requires KALSHI_ENV=demo")
+        return "demo"
+    if host in _PROD_HOSTS:
+        if env!="production": raise ValueError("HOLD: production Kalshi host requires KALSHI_ENV=production (demo gate cannot reach prod)")
+        if os.environ.get("KALSHI_LIVE_TRADING")!="1": raise ValueError("HOLD: production Kalshi host requires KALSHI_LIVE_TRADING=1")
+        return "production"
+    raise ValueError(f"HOLD: Kalshi host not allowlisted: {host!r}")
 
 
 class KalshiAuthError(RuntimeError):
@@ -80,7 +98,7 @@ class KalshiClient:
         env = (os.environ.get("KALSHI_ENV") or "demo").lower()
         self.base_url = (base_url or os.environ.get("KALSHI_BASE_URL")
                          or (PRODUCTION_BASE if env == "production" else DEMO_BASE)).rstrip("/")
-        self.env = "production" if "demo" not in self.base_url and env == "production" else "demo"
+        self.env = validate_base_url(self.base_url, env)  # ZD-033
         self.key_id = key_id or os.environ.get("KALSHI_API_KEY_ID")
         if not self.key_id:
             raise ValueError("KALSHI_API_KEY_ID is not set (environment / secure vault only).")

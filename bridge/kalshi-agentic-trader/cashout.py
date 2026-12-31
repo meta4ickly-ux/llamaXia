@@ -214,7 +214,12 @@ def main(argv=None) -> int:
               "KALSHI_LIVE_TRADING=1 + --live. Running as dry run instead.",
               file=sys.stderr)
     config = load_config(Path(args.config))
-    client = KalshiClient()
+    try:
+        client = KalshiClient()  # ZD-033 host/env/live-flag validated inside
+    except ValueError as e:
+        print(f"LIVE REFUSED: {e}", file=sys.stderr); return 2
+    if live_ok and client.env == "production" and os.environ.get("KALSHI_LIVE_TRADING") != "1":
+        print("LIVE REFUSED: prod host without KALSHI_LIVE_TRADING=1", file=sys.stderr); return 2
     print(f"env={env} mode={'live' if live_ok else 'dry_run'} "
           f"targets={len(config.get('targets', {}))}")
     run(client, config, dry_run=dry_run, live=live_ok)

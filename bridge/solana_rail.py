@@ -121,6 +121,7 @@ import asyncio
 import base64
 import json
 import os
+from urllib.parse import urlparse
 import sys
 from datetime import datetime, timezone
 
@@ -133,6 +134,18 @@ SPEND_PATH = os.path.join(BASE_DIR, "spend_solana.json")
 TREASURY_ADDRESS = "AhD6nmwNGUWi8E8wTCnwxZk3rW7p4Cu3caLDVoxiN8ZY"
 DEVNET_RPC = "https://api.devnet.solana.com"
 MAINNET_RPC = "https://api.mainnet-beta.solana.com"
+
+# ZD-136: RPC host allowlist per network label; https only. A devnet
+# label can never sign/submit against a mainnet (or arbitrary) RPC.
+_RPC_HOSTS={"devnet":{"api.devnet.solana.com"},"mainnet":{"api.mainnet-beta.solana.com"}}
+def validate_rpc_url(rpc_url, network):
+    u=urlparse(rpc_url or "")
+    host=(u.hostname or "").lower()
+    if u.scheme!="https" or u.username or u.password or u.query or u.fragment or u.port not in (None,443) or u.path not in ("","/"):
+        return None, f"RPC URL not allowlisted for {network}: {rpc_url!r}"
+    if host not in _RPC_HOSTS.get(network,set()):
+        return None, f"RPC host {host!r} does not match network label {network!r} (ZD-136 HOLD)"
+    return host, ""
 LAMPORTS_PER_SOL = 1_000_000_000
 
 # Phase 1 — Launch (DRAFT). Amounts in lamports.
@@ -267,12 +280,14 @@ def rail_config():
     network = os.environ.get("SOLANA_NETWORK", "devnet").lower()
     if network not in ("devnet", "mainnet"):
         network = "devnet"
+    _rpc_url = os.environ.get("SOLANA_RPC_URL") or (DEVNET_RPC if network == "devnet" else MAINNET_RPC)
+    _rpc_host, _rpc_error = validate_rpc_url(_rpc_url, network)
     return {
         "enabled": os.environ.get("SOLANA_RAIL_ENABLED") == "1",
         "network": network,
         "mainnet_confirmed": os.environ.get("SOLANA_MAINNET_CONFIRMED") == "1",
         "treasury_address": os.environ.get("SOLANA_TREASURY_ADDRESS") or TREASURY_ADDRESS,
-        "rpc_url": os.environ.get("SOLANA_RPC_URL") or (DEVNET_RPC if network == "devnet" else MAINNET_RPC),
+        "rpc_url": _rpc_url, "rpc_host": _rpc_host, "rpc_error": _rpc_error,
         "ramp": "coinbase",
         "chain": "solana",
         "phase": ACTIVE_PHASE,
@@ -496,6 +511,8 @@ async def send_sol_async(payer, to_address, lamports, cfg, comment_id="", depart
         raise ValueError(
             f"amount not pinned to Phase {ACTIVE_PHASE} rate: "
             f"{lamports} lamports != {phase_amount}")
+    _h,_e=validate_rpc_url(cfg.get("rpc_url"), cfg.get("network"))
+    if _e: raise ValueError(_e)
     from solders.pubkey import Pubkey
     from solders.system_program import TransferParams, transfer
     from solders.transaction import VersionedTransaction
@@ -537,7 +554,7 @@ async def send_sol_async(payer, to_address, lamports, cfg, comment_id="", depart
     record = log_decision({
         "stage": "SolanaRail",
         "decision": "SOLANA_TX_SENT",
-        "network": cfg["network"],
+        "network": cfg["network"], "rpc_host": cfg.get("rpc_host"),
         "department": department or DEFAULT_DEPARTMENT,
         "category": (department_info(department) or {}).get("category", "") if department else "",
         "comment_id": comment_id,
@@ -587,6 +604,9 @@ def send_tip(amount_sol, recipient_address, comment_id="", department=None):
             **base, "decision": "SOLANA_RAIL_DISABLED",
             "note": "Solana rail not enabled. No wallet touched, no tx sent, no Coinbase call made.",
         })
+    if cfg.get("rpc_error"):
+        return log_decision({**base, "decision": "SOLANA_RPC_REFUSED",
+            "rpc_host": cfg.get("rpc_host"), "note": cfg["rpc_error"] + " No tx sent."})
     if cfg["network"] == "mainnet" and not cfg["mainnet_confirmed"]:
         return log_decision({
             **base, "decision": "SOLANA_MAINNET_REFUSED",

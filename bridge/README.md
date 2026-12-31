@@ -18,7 +18,7 @@ Phase 1 scaffold, started 2026-11-03. Read-only. **Pay: enabled on devnet only (
 
 ## What it does NOT do
 
-- No Solana transaction on mainnet, no wallet, no private key handling — ever, in v1
+- No Solana transaction on mainnet. The Judge touches no wallet/key; settlement rail loads an env-only payer keypair (`SOLANA_PAYER_KEYPAIR`, never in a file/chat) and sends devnet only while `PAY_ENABLED=True` (Dec 6, 2026 go) — mainnet additionally requires `SOLANA_MAINNET_CONFIRMED=1`
 - No hard-coded tipping rule (no "first comment wins")
 - No posting, no soliciting, no rewarding spam
 
